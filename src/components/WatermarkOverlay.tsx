@@ -14,6 +14,7 @@ interface WatermarkOverlayProps {
   dateTimeConfig: DateTimeConfig;
   watermarkConfig: WatermarkConfig;
   liveNow: Date;
+  fullscreen?: boolean;
 }
 
 function MiniCompassSvg({
@@ -68,6 +69,7 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
   dateTimeConfig,
   watermarkConfig,
   liveNow,
+  fullscreen = false,
 }) => {
   if (!watermarkConfig.enabled) return null;
 
@@ -111,8 +113,12 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
       <div
         className={`pointer-events-none absolute inset-x-0 z-20 flex items-center justify-between gap-4 px-4 py-3 backdrop-blur-md transition-opacity duration-150 ${
           isTop
-            ? 'top-0 border-b border-amber-500/45'
-            : 'bottom-0 border-t border-amber-500/45'
+            ? fullscreen
+              ? 'top-16 border-y border-amber-500/45 sm:top-[72px]'
+              : 'top-0 border-b border-amber-500/45'
+            : fullscreen
+              ? 'bottom-36 border-y border-amber-500/45 sm:bottom-34'
+              : 'bottom-0 border-t border-amber-500/45'
         }`}
         style={{
           backgroundColor: `rgba(10, 12, 16, ${Math.min(0.95, watermarkConfig.opacity + 0.08)})`,
@@ -165,12 +171,19 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
     );
   }
 
-  const posClasses: Record<WatermarkConfig['position'], string> = {
-    'bottom-left': 'bottom-3 left-3',
-    'bottom-right': 'bottom-3 right-3',
-    'top-left': 'top-3 left-3',
-    'top-right': 'top-3 right-3',
-  };
+  const posClasses: Record<WatermarkConfig['position'], string> = fullscreen
+    ? {
+        'bottom-left': 'bottom-36 left-3 sm:bottom-34 sm:left-6',
+        'bottom-right': 'bottom-36 right-3 sm:bottom-34 sm:right-6',
+        'top-left': 'top-18 left-3 sm:top-20 sm:left-6',
+        'top-right': 'top-18 right-3 sm:top-20 sm:right-6',
+      }
+    : {
+        'bottom-left': 'bottom-3 left-3',
+        'bottom-right': 'bottom-3 right-3',
+        'top-left': 'top-3 left-3',
+        'top-right': 'top-3 right-3',
+      };
 
   if (watermarkConfig.style === 'minimal') {
     const isRight =

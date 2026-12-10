@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Camera, Download, X } from 'lucide-react';
 import { CameraViewfinder } from './components/CameraViewfinder';
 import { ControlPanel } from './components/ControlPanel';
 import { GalleryView } from './components/GalleryView';
@@ -35,6 +35,8 @@ export default function App() {
   const initialPrefs = useRef(loadPreferences());
 
   const [activeView, setActiveView] = useState<AppView>('camera');
+  const [isSettingsDrawerOpen, setIsSettingsDrawerOpen] = useState<boolean>(false);
+
   const [gpsMode, setGpsMode] = useState<GpsMode>(initialPrefs.current.gpsMode);
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>(
     initialPrefs.current.gpsMode === 'manual' ? 'manual' : 'searching'
@@ -68,6 +70,16 @@ export default function App() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Close settings drawer on Escape
+  useEffect(() => {
+    if (!isSettingsDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsSettingsDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isSettingsDrawerOpen]);
 
   // Load saved gallery photos from IndexedDB
   useEffect(() => {
@@ -321,166 +333,202 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-[#F4F4F5]">
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0C0E]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6">
-          {/* Zone 1: Single text element wordmark */}
-          <button
-            type="button"
-            onClick={() => setActiveView('camera')}
-            className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0"
-          >
-            GeoLensa
-          </button>
-
-          {/* Zone 2: Clean single-line text navigation links */}
-          <nav className="flex items-center gap-5 sm:gap-7 text-sm font-medium">
-            <button
-              type="button"
-              onClick={() => setActiveView('camera')}
-              className={`py-1 whitespace-nowrap shrink-0 transition-colors ${
-                activeView === 'camera'
-                  ? 'border-b-2 border-amber-500 text-white'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              Kamera
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView('gallery')}
-              className={`py-1 whitespace-nowrap shrink-0 transition-colors ${
-                activeView === 'gallery'
-                  ? 'border-b-2 border-amber-500 text-white'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              Galeri ({photos.length})
-            </button>
-
-            <button
-              type="button"
-              onClick={() => topUploadInputRef.current?.click()}
-              className="hidden py-1 text-zinc-400 whitespace-nowrap shrink-0 transition-colors hover:text-white sm:inline-block"
-            >
-              Unggah Foto
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetDefaults}
-              className="hidden py-1 text-zinc-400 whitespace-nowrap shrink-0 transition-colors hover:text-white md:inline-block"
-            >
-              Reset Pengaturan
-            </button>
-          </nav>
-
-          {/* Zone 3: Single primary action */}
-          <div className="shrink-0">
-            {latestPhoto ? (
-              <button
-                type="button"
-                onClick={() => handleDownloadPhoto(latestPhoto)}
-                className="flex min-h-[40px] items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 whitespace-nowrap shrink-0 transition-colors hover:bg-amber-400"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Unduh Terakhir</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => topUploadInputRef.current?.click()}
-                className="min-h-[40px] rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 whitespace-nowrap shrink-0 transition-colors hover:bg-amber-400"
-              >
-                Beri Watermark Foto
-              </button>
-            )}
-          </div>
-        </div>
-        <input
-          ref={topUploadInputRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) handleUploadImageFile(file);
-            e.target.value = '';
-          }}
-        />
-      </header>
-
-      {/* Main Studio Workspace */}
-      <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:py-6">
-        {activeView === 'camera' ? (
-          <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[1fr_390px]">
-            <CameraViewfinder
-              gps={gps}
-              dateTimeConfig={dateTimeConfig}
-              watermarkConfig={watermarkConfig}
-              cameraSettings={cameraSettings}
-              latestPhoto={latestPhoto}
-              liveNow={liveNow}
-              onUpdateCameraSettings={(patch) =>
-                setCameraSettings((prev) => ({ ...prev, ...patch }))
-              }
-              onToggleWatermark={() =>
-                setWatermarkConfig((prev) => ({
-                  ...prev,
-                  enabled: !prev.enabled,
-                }))
-              }
-              onCaptureComplete={(photo) => void handleCaptureComplete(photo)}
-              onOpenGallery={() => setActiveView('gallery')}
-              onUploadFile={handleUploadImageFile}
-            />
-
-            <ControlPanel
-              gpsMode={gpsMode}
-              gpsStatus={gpsStatus}
-              gpsError={gpsError}
-              gps={gps}
-              isGeocoding={isGeocoding}
-              coordFormat={cameraSettings.coordFormat}
-              dateTimeConfig={dateTimeConfig}
-              watermarkConfig={watermarkConfig}
-              liveNow={liveNow}
-              onChangeGpsMode={setGpsMode}
-              onRefreshGps={requestCurrentGps}
-              onUpdateGpsData={(patch) =>
-                setGps((prev) => ({
-                  ...prev,
-                  ...patch,
-                  updatedAt: Date.now(),
-                }))
-              }
-              onChangeCoordFormat={(format: CoordFormat) =>
-                setCameraSettings((prev) => ({ ...prev, coordFormat: format }))
-              }
-              onLookupAddressFromCoords={(lat, lng) =>
-                void performReverseGeocode(lat, lng, true)
-              }
-              onUpdateDateTimeConfig={(patch) =>
-                setDateTimeConfig((prev) => ({ ...prev, ...patch }))
-              }
-              onUpdateWatermarkConfig={(patch) =>
-                setWatermarkConfig((prev) => ({ ...prev, ...patch }))
-              }
-            />
-          </div>
-        ) : (
-          <GalleryView
-            photos={photos}
-            copiedPhotoId={copiedPhotoId}
-            onSelectPhoto={setSelectedPhoto}
-            onDownloadPhoto={handleDownloadPhoto}
-            onCopyCoords={(photo) => void handleCopyCoords(photo)}
-            onDeletePhoto={(id) => void handleDeletePhoto(id)}
-            onGoToCamera={() => setActiveView('camera')}
+      {activeView === 'camera' ? (
+        <>
+          <CameraViewfinder
+            gps={gps}
+            dateTimeConfig={dateTimeConfig}
+            watermarkConfig={watermarkConfig}
+            cameraSettings={cameraSettings}
+            latestPhoto={latestPhoto}
+            photoCount={photos.length}
+            liveNow={liveNow}
+            onUpdateCameraSettings={(patch) =>
+              setCameraSettings((prev) => ({ ...prev, ...patch }))
+            }
+            onToggleWatermark={() =>
+              setWatermarkConfig((prev) => ({
+                ...prev,
+                enabled: !prev.enabled,
+              }))
+            }
+            onCaptureComplete={(photo) => void handleCaptureComplete(photo)}
+            onBack={() => {
+              setIsSettingsDrawerOpen(false);
+              setActiveView('gallery');
+            }}
+            onOpenGallery={() => {
+              setIsSettingsDrawerOpen(false);
+              setActiveView('gallery');
+            }}
+            onOpenSettings={() => setIsSettingsDrawerOpen(true)}
+            onUploadFile={handleUploadImageFile}
           />
-        )}
-      </main>
+
+          {/* Floating Translucent Settings Drawer over Full-Screen Camera */}
+          {isSettingsDrawerOpen && (
+            <div className="fixed inset-0 z-40 flex items-end justify-end bg-black/50 backdrop-blur-[2px] lg:items-stretch">
+              <div
+                className="absolute inset-0"
+                onClick={() => setIsSettingsDrawerOpen(false)}
+                aria-hidden="true"
+              />
+              <div className="relative z-10 flex max-h-[84dvh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-white/15 bg-[#14161A]/95 shadow-2xl backdrop-blur-xl lg:max-h-none lg:h-full lg:w-[400px] lg:rounded-none lg:border-t-0 lg:border-l">
+                <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
+                  <div>
+                    <h2 className="font-display text-sm font-semibold text-white">
+                      Pengaturan GPS, Tanggal & Watermark
+                    </h2>
+                    <p className="text-[11px] text-zinc-400">
+                      Perubahan langsung tampil di pratinjau kamera
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsSettingsDrawerOpen(false)}
+                    aria-label="Tutup Pengaturan"
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-[#0B0C0E] text-zinc-300 transition-colors hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-3">
+                  <ControlPanel
+                    gpsMode={gpsMode}
+                    gpsStatus={gpsStatus}
+                    gpsError={gpsError}
+                    gps={gps}
+                    isGeocoding={isGeocoding}
+                    coordFormat={cameraSettings.coordFormat}
+                    dateTimeConfig={dateTimeConfig}
+                    watermarkConfig={watermarkConfig}
+                    liveNow={liveNow}
+                    onChangeGpsMode={setGpsMode}
+                    onRefreshGps={requestCurrentGps}
+                    onUpdateGpsData={(patch) =>
+                      setGps((prev) => ({
+                        ...prev,
+                        ...patch,
+                        updatedAt: Date.now(),
+                      }))
+                    }
+                    onChangeCoordFormat={(format: CoordFormat) =>
+                      setCameraSettings((prev) => ({ ...prev, coordFormat: format }))
+                    }
+                    onLookupAddressFromCoords={(lat, lng) =>
+                      void performReverseGeocode(lat, lng, true)
+                    }
+                    onUpdateDateTimeConfig={(patch) =>
+                      setDateTimeConfig((prev) => ({ ...prev, ...patch }))
+                    }
+                    onUpdateWatermarkConfig={(patch) =>
+                      setWatermarkConfig((prev) => ({ ...prev, ...patch }))
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {/* Clean 3-Zone Top Bar on Gallery View */}
+          <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B0C0E]/90 backdrop-blur-md">
+            <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6">
+              {/* Zone 1: Brand Wordmark */}
+              <button
+                type="button"
+                onClick={() => setActiveView('camera')}
+                className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+              >
+                GeoLensa
+              </button>
+
+              {/* Zone 2: Clean Single-Line Nav Links */}
+              <nav className="flex items-center gap-5 sm:gap-7 text-sm font-medium">
+                <button
+                  type="button"
+                  onClick={() => setActiveView('camera')}
+                  className="py-1 text-zinc-400 whitespace-nowrap shrink-0 transition-colors hover:text-white"
+                >
+                  Kamera
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveView('gallery')}
+                  className="border-b-2 border-amber-500 py-1 text-white whitespace-nowrap shrink-0"
+                >
+                  Galeri ({photos.length})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => topUploadInputRef.current?.click()}
+                  className="hidden py-1 text-zinc-400 whitespace-nowrap shrink-0 transition-colors hover:text-white sm:inline-block"
+                >
+                  Unggah Foto
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleResetDefaults}
+                  className="hidden py-1 text-zinc-400 whitespace-nowrap shrink-0 transition-colors hover:text-white md:inline-block"
+                >
+                  Reset Pengaturan
+                </button>
+              </nav>
+
+              {/* Zone 3: Single Primary Action */}
+              <div className="shrink-0">
+                {latestPhoto ? (
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadPhoto(latestPhoto)}
+                    className="flex min-h-[40px] items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 whitespace-nowrap shrink-0 transition-colors hover:bg-amber-400"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Unduh Terakhir</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('camera')}
+                    className="flex min-h-[40px] items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 whitespace-nowrap shrink-0 transition-colors hover:bg-amber-400"
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                    <span>Buka Kamera</span>
+                  </button>
+                )}
+              </div>
+            </div>
+            <input
+              ref={topUploadInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleUploadImageFile(file);
+                e.target.value = '';
+              }}
+            />
+          </header>
+
+          <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+            <GalleryView
+              photos={photos}
+              copiedPhotoId={copiedPhotoId}
+              onSelectPhoto={setSelectedPhoto}
+              onDownloadPhoto={handleDownloadPhoto}
+              onCopyCoords={(photo) => void handleCopyCoords(photo)}
+              onDeletePhoto={(id) => void handleDeletePhoto(id)}
+              onGoToCamera={() => setActiveView('camera')}
+            />
+          </main>
+        </>
+      )}
 
       {selectedPhoto && (
         <PhotoEditorModal
