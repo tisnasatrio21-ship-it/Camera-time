@@ -114,23 +114,28 @@ export function formatDisplayDateTime(
   const timeCore = config.showSeconds ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`;
   const timeLine = `${timeCore} ${tz}`;
 
-  let dateLine = '';
+  const dayName = HARI_INDONESIA[date.getDay()];
+  const includeDay = config.showDayName !== false;
+
+  let coreDate = '';
   const preset: DateFormatPreset = config.format;
   switch (preset) {
     case 'numeric':
-      dateLine = `${day}/${pad2(monthIdx + 1)}/${year}`;
+      coreDate = `${day}/${pad2(monthIdx + 1)}/${year}`;
       break;
     case 'full':
-      dateLine = `${HARI_INDONESIA[date.getDay()]}, ${day} ${BULAN_PANJANG[monthIdx]} ${year}`;
+      coreDate = `${day} ${BULAN_PANJANG[monthIdx]} ${year}`;
       break;
     case 'iso':
-      dateLine = `${year}-${pad2(monthIdx + 1)}-${day}`;
+      coreDate = `${year}-${pad2(monthIdx + 1)}-${day}`;
       break;
     case 'short':
     default:
-      dateLine = `${day} ${BULAN_PENDEK[monthIdx]} ${year}`;
+      coreDate = `${day} ${BULAN_PENDEK[monthIdx]} ${year}`;
       break;
   }
+
+  const dateLine = includeDay ? `${dayName}, ${coreDate}` : coreDate;
 
   return {
     dateLine,
@@ -174,12 +179,23 @@ export async function reverseGeocode(
   longitude: number
 ): Promise<{ locationName: string; address: string } | null> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 6000);
+  const timeout = window.setTimeout(() => controller.abort(), 7000);
+
+  const pushUnique = (list: string[], value?: string | null) => {
+    const cleaned = value?.trim();
+    if (!cleaned) return;
+    const exists = list.some(
+      (item) => item.toLowerCase() === cleaned.toLowerCase()
+    );
+    if (!exists) {
+      list.push(cleaned);
+    }
+  };
 
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
       latitude.toFixed(6)
-    )}&lon=${encodeURIComponent(longitude.toFixed(6))}&zoom=17&accept-language=id`;
+    )}&lon=${encodeURIComponent(longitude.toFixed(6))}&zoom=18&addressdetails=1&accept-language=id`;
 
     const res = await fetch(url, {
       signal: controller.signal,
@@ -188,45 +204,100 @@ export async function reverseGeocode(
       },
     });
 
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      name?: string;
-      display_name?: string;
-      address?: Record<string, string>;
+    if (res.ok) {
+      const data = (await res.json()) as {
+        name?: string;
+        display_name?: string;
+        address?: Record<string, string>;
+      };
+
+      const addr = data.address ?? {};
+      const streetWithNumber = [addr.road, addr.house_number]
+        .filter(Boolean)
+        .join(' No. ')
+        .trim();
+
+      const primary =
+        data.name ||
+        addr.amenity ||
+        addr.building ||
+        addr.tourism ||
+        addr.shop ||
+        addr.office ||
+        streetWithNumber ||
+        addr.neighbourhood ||
+        addr.suburb ||
+        addr.village ||
+        addr.town ||
+        addr.city ||
+        'Lokasi Terdeteksi';
+
+      const parts: string[] = [];
+      pushUnique(parts, streetWithNumber || addr.pedestrian || addr.footway);
+      pushUnique(parts, addr.hamlet || addr.quarter || addr.neighbourhood);
+      pushUnique(parts, addr.village || addr.suburb || addr.residential);
+      pushUnique(parts, addr.city_district || addr.district);
+      pushUnique(parts, addr.city || addr.town || addr.municipality || addr.county);
+      pushUnique(parts, addr.state || addr.region);
+      pushUnique(parts, addr.postcode);
+      pushUnique(parts, addr.country);
+
+      const formattedAddress =
+        parts.length >= 2
+          ? parts.join(', ')
+          : data.display_name || parts.join(', ') || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+
+      return {
+        locationName: primary,
+        address: formattedAddress,
+      };
+    }
+  } catch {
+    // Fall through to secondary reverse geocoder
+  } finally {
+    window.clearTimeout(timeout);
+  }
+
+  // Fallback reverse geocoder (BigDataCloud)
+  try {
+    const fallbackUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
+      latitude.toFixed(6)
+    )}&longitude=${encodeURIComponent(longitude.toFixed(6))}&localityLanguage=id`;
+    const fallbackRes = await fetch(fallbackUrl);
+    if (!fallbackRes.ok) return null;
+
+    const fb = (await fallbackRes.json()) as {
+      locality?: string;
+      city?: string;
+      principalSubdivision?: string;
+      countryName?: string;
+      postcode?: string;
+      localityInfo?: {
+        administrative?: Array<{ name?: string; order?: number }>;
+      };
     };
 
-    const addr = data.address ?? {};
-    const primary =
-      data.name ||
-      addr.road ||
-      addr.neighbourhood ||
-      addr.suburb ||
-      addr.village ||
-      addr.town ||
-      addr.city ||
-      'Lokasi Terdeteksi';
+    const parts: string[] = [];
+    pushUnique(parts, fb.locality);
+    const adminLevels = (fb.localityInfo?.administrative ?? [])
+      .slice()
+      .sort((a, b) => (b.order ?? 0) - (a.order ?? 0));
+    for (const item of adminLevels) {
+      pushUnique(parts, item.name);
+    }
+    pushUnique(parts, fb.city);
+    pushUnique(parts, fb.principalSubdivision);
+    pushUnique(parts, fb.postcode);
+    pushUnique(parts, fb.countryName);
 
-    const localityParts = [
-      addr.road && addr.road !== primary ? addr.road : null,
-      addr.suburb || addr.village || addr.city_district,
-      addr.city || addr.town || addr.county || addr.state,
-      addr.country,
-    ].filter((part): part is string => Boolean(part));
-
-    const uniqueParts = Array.from(new Set(localityParts));
-    const formattedAddress =
-      uniqueParts.length > 0
-        ? uniqueParts.join(', ')
-        : data.display_name || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+    if (parts.length === 0) return null;
 
     return {
-      locationName: primary,
-      address: formattedAddress,
+      locationName: fb.locality || fb.city || 'Lokasi Terdeteksi',
+      address: parts.join(', '),
     };
   } catch {
     return null;
-  } finally {
-    window.clearTimeout(timeout);
   }
 }
 
@@ -240,8 +311,9 @@ export const LOCATION_PRESETS: Array<{
       latitude: -6.175392,
       longitude: 106.827153,
       altitude: 12,
-      locationName: 'Monumen Nasional',
-      address: 'Gambir, Jakarta Pusat, DKI Jakarta, Indonesia',
+      locationName: 'Monumen Nasional (Monas)',
+      address:
+        'Jl. Medan Merdeka Selatan, Kel. Gambir, Kec. Gambir, Kota Jakarta Pusat, DKI Jakarta 10110, Indonesia',
     },
   },
   {
@@ -251,7 +323,8 @@ export const LOCATION_PRESETS: Array<{
       longitude: 107.61881,
       altitude: 718,
       locationName: 'Kawasan Gedung Sate',
-      address: 'Jl. Diponegoro No.22, Citarum, Bandung, Jawa Barat',
+      address:
+        'Jl. Diponegoro No. 22, Kel. Citarum, Kec. Bandung Wetan, Kota Bandung, Jawa Barat 40115, Indonesia',
     },
   },
   {
@@ -260,8 +333,9 @@ export const LOCATION_PRESETS: Array<{
       latitude: -7.782928,
       longitude: 110.367067,
       altitude: 116,
-      locationName: 'Tugu Pal Putih',
-      address: 'Gowongan, Jetis, Kota Yogyakarta, DIY',
+      locationName: 'Tugu Pal Putih Yogyakarta',
+      address:
+        'Jl. Jend. Sudirman, Kel. Gowongan, Kec. Jetis, Kota Yogyakarta, Daerah Istimewa Yogyakarta 55233, Indonesia',
     },
   },
   {
@@ -270,8 +344,9 @@ export const LOCATION_PRESETS: Array<{
       latitude: -8.506853,
       longitude: 115.262477,
       altitude: 215,
-      locationName: 'Pusat Ubud',
-      address: 'Ubud, Kabupaten Gianyar, Bali, Indonesia',
+      locationName: 'Pusat Kota Ubud',
+      address:
+        'Jl. Raya Ubud, Desa Ubud, Kec. Ubud, Kabupaten Gianyar, Bali 80571, Indonesia',
     },
   },
 ];

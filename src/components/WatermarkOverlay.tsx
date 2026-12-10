@@ -4,6 +4,7 @@ import {
   DateTimeConfig,
   GpsData,
   WatermarkConfig,
+  WatermarkScale,
 } from '../types/camera';
 import { formatCoordinates, formatDisplayDateTime } from '../utils/formatters';
 
@@ -15,14 +16,25 @@ interface WatermarkOverlayProps {
   liveNow: Date;
 }
 
-function MiniCompassSvg({ heading }: { heading: number | null }) {
+function MiniCompassSvg({
+  heading,
+  scale,
+}: {
+  heading: number | null;
+  scale: WatermarkScale;
+}) {
+  const sizeClass =
+    scale === 'small'
+      ? 'h-11 w-11'
+      : scale === 'large'
+        ? 'h-14 w-14'
+        : 'h-12 w-12';
+
   return (
-    <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-amber-500/45 bg-amber-500/15 overflow-hidden">
-      <svg
-        viewBox="0 0 48 48"
-        className="h-full w-full"
-        aria-hidden="true"
-      >
+    <div
+      className={`relative flex ${sizeClass} shrink-0 items-center justify-center overflow-hidden rounded-lg border border-amber-500/45 bg-amber-500/15`}
+    >
+      <svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true">
         {/* Coordinate grid */}
         <line x1="12" y1="0" x2="12" y2="48" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
         <line x1="24" y1="0" x2="24" y2="48" stroke="rgba(255,255,255,0.12)" strokeWidth="1" />
@@ -43,7 +55,7 @@ function MiniCompassSvg({ heading }: { heading: number | null }) {
         <circle cx="24" cy="25" r="4.2" fill="#F59E0B" />
         <circle cx="24" cy="25" r="1.6" fill="#0B0C0E" />
       </svg>
-      <span className="pointer-events-none absolute top-0.5 font-mono text-[8px] font-bold tracking-tight text-white/75 tabular-nums">
+      <span className="pointer-events-none absolute top-0.5 font-mono text-[9px] font-bold tracking-tight text-white/80 tabular-nums">
         {heading !== null ? `${Math.round(heading)}°` : 'GPS'}
       </span>
     </div>
@@ -64,12 +76,31 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
   const altText =
     gps.altitude !== null ? `MDPL ${Math.round(gps.altitude)}m` : null;
 
-  const scaleClass =
-    watermarkConfig.scale === 'small'
-      ? 'scale-[0.88]'
-      : watermarkConfig.scale === 'large'
-        ? 'scale-[1.06]'
-        : 'scale-100';
+  const sizeTokens: Record<
+    WatermarkScale,
+    { title: string; body: string; mono: string; timeLg: string }
+  > = {
+    small: {
+      title: 'text-sm sm:text-base',
+      body: 'text-xs',
+      mono: 'text-xs',
+      timeLg: 'text-xs sm:text-sm',
+    },
+    medium: {
+      title: 'text-base sm:text-lg',
+      body: 'text-xs sm:text-sm',
+      mono: 'text-xs sm:text-sm',
+      timeLg: 'text-sm sm:text-base',
+    },
+    large: {
+      title: 'text-lg sm:text-xl',
+      body: 'text-sm sm:text-base',
+      mono: 'text-sm sm:text-base',
+      timeLg: 'text-base sm:text-lg',
+    },
+  };
+
+  const sz = sizeTokens[watermarkConfig.scale];
 
   if (watermarkConfig.style === 'strip') {
     const isTop =
@@ -78,30 +109,34 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
 
     return (
       <div
-        className={`pointer-events-none absolute inset-x-0 z-20 flex items-center justify-between gap-4 px-4 py-2.5 backdrop-blur-sm transition-opacity duration-150 ${
+        className={`pointer-events-none absolute inset-x-0 z-20 flex items-center justify-between gap-4 px-4 py-3 backdrop-blur-md transition-opacity duration-150 ${
           isTop
             ? 'top-0 border-b border-amber-500/45'
             : 'bottom-0 border-t border-amber-500/45'
         }`}
         style={{
           backgroundColor: `rgba(10, 12, 16, ${Math.min(0.95, watermarkConfig.opacity + 0.08)})`,
+          textShadow: '0 1px 3px rgba(0,0,0,0.75)',
         }}
       >
         <div className="flex min-w-0 items-center gap-3">
           {watermarkConfig.showCompassBadge && (
-            <MiniCompassSvg heading={gps.heading} />
+            <MiniCompassSvg
+              heading={gps.heading}
+              scale={watermarkConfig.scale}
+            />
           )}
-          <div className="min-w-0">
-            <p className="truncate font-display text-sm font-semibold text-white">
+          <div className="min-w-0 space-y-0.5">
+            <p className={`truncate font-display font-semibold text-white ${sz.title}`}>
               {gps.locationName || 'Lokasi Lapangan'}
             </p>
             {watermarkConfig.showAddress && gps.address && (
-              <p className="truncate text-[11px] text-zinc-200/80">
+              <p className={`line-clamp-2 leading-snug text-zinc-100/90 ${sz.body}`}>
                 {gps.address}
               </p>
             )}
             {watermarkConfig.showCoordinates && (
-              <p className="truncate font-mono text-[11px] font-medium text-amber-300 tabular-nums">
+              <p className={`truncate font-mono font-medium text-amber-300 tabular-nums ${sz.mono}`}>
                 {coordText}
                 {watermarkConfig.showAltitude && altText ? ` · ${altText}` : ''}
               </p>
@@ -112,16 +147,16 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
         <div className="shrink-0 text-right">
           {watermarkConfig.showDateTime && (
             <>
-              <p className="font-mono text-xs font-semibold text-white tabular-nums">
+              <p className={`font-mono font-semibold text-white tabular-nums ${sz.timeLg}`}>
                 {formattedTime.timeLine}
               </p>
-              <p className="text-[11px] text-zinc-200/80">
+              <p className={`text-zinc-100/90 ${sz.body}`}>
                 {formattedTime.dateLine}
               </p>
             </>
           )}
           {watermarkConfig.customNote.trim() && (
-            <p className="mt-0.5 max-w-[180px] truncate text-[11px] font-medium text-amber-200">
+            <p className={`mt-0.5 max-w-[220px] truncate font-medium text-amber-200 ${sz.body}`}>
               {watermarkConfig.customNote.trim()}
             </p>
           )}
@@ -131,10 +166,10 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
   }
 
   const posClasses: Record<WatermarkConfig['position'], string> = {
-    'bottom-left': 'bottom-3 left-3 origin-bottom-left',
-    'bottom-right': 'bottom-3 right-3 origin-bottom-right',
-    'top-left': 'top-3 left-3 origin-top-left',
-    'top-right': 'top-3 right-3 origin-top-right',
+    'bottom-left': 'bottom-3 left-3',
+    'bottom-right': 'bottom-3 right-3',
+    'top-left': 'top-3 left-3',
+    'top-right': 'top-3 right-3',
   };
 
   if (watermarkConfig.style === 'minimal') {
@@ -144,32 +179,35 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
 
     return (
       <div
-        className={`pointer-events-none absolute z-20 max-w-[82%] ${posClasses[watermarkConfig.position]} ${scaleClass} ${
+        className={`pointer-events-none absolute z-20 max-w-[92%] sm:max-w-[500px] rounded-xl border border-white/15 px-3.5 py-2.5 backdrop-blur-md transition-all duration-150 ${posClasses[watermarkConfig.position]} ${
           isRight ? 'text-right' : 'text-left'
         }`}
-        style={{ textShadow: '0 2px 8px rgba(0,0,0,0.9)' }}
+        style={{
+          backgroundColor: `rgba(11, 12, 16, ${watermarkConfig.opacity})`,
+          textShadow: '0 1px 4px rgba(0,0,0,0.85)',
+        }}
       >
         {watermarkConfig.showDateTime && (
-          <p className="font-mono text-xs font-bold text-amber-400 tabular-nums sm:text-sm">
+          <p className={`font-mono font-bold text-amber-300 tabular-nums ${sz.timeLg}`}>
             {formattedTime.combined}
           </p>
         )}
-        <p className="font-display text-xs font-semibold text-white sm:text-sm">
+        <p className={`mt-0.5 font-display font-semibold text-white ${sz.title}`}>
           {gps.locationName || 'Lokasi Lapangan'}
         </p>
         {watermarkConfig.showAddress && gps.address && (
-          <p className="line-clamp-1 text-[11px] text-white/90">
+          <p className={`line-clamp-3 leading-snug text-white/95 ${sz.body}`}>
             {gps.address}
           </p>
         )}
         {watermarkConfig.showCoordinates && (
-          <p className="font-mono text-[10px] font-medium text-white/85 tabular-nums sm:text-[11px]">
+          <p className={`mt-0.5 font-mono font-medium text-white/90 tabular-nums ${sz.mono}`}>
             {coordText}
             {watermarkConfig.showAltitude && altText ? ` · ${altText}` : ''}
           </p>
         )}
         {watermarkConfig.customNote.trim() && (
-          <p className="text-[11px] font-medium text-amber-200">
+          <p className={`mt-0.5 font-medium text-amber-200 ${sz.body}`}>
             {watermarkConfig.customNote.trim()}
           </p>
         )}
@@ -180,37 +218,41 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
   // Default: 'card'
   return (
     <div
-      className={`pointer-events-none absolute z-20 max-w-[86%] sm:max-w-[360px] rounded-xl border border-white/15 px-3 py-2.5 backdrop-blur-md transition-all duration-150 ${posClasses[watermarkConfig.position]} ${scaleClass}`}
+      className={`pointer-events-none absolute z-20 max-w-[92%] sm:max-w-[520px] rounded-xl border border-white/15 px-3.5 py-3 backdrop-blur-md transition-all duration-150 ${posClasses[watermarkConfig.position]}`}
       style={{
         backgroundColor: `rgba(11, 12, 16, ${watermarkConfig.opacity})`,
+        textShadow: '0 1px 3px rgba(0,0,0,0.75)',
       }}
     >
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-3">
         {watermarkConfig.showCompassBadge && (
-          <MiniCompassSvg heading={gps.heading} />
+          <MiniCompassSvg
+            heading={gps.heading}
+            scale={watermarkConfig.scale}
+          />
         )}
         <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="truncate font-display text-xs font-semibold text-white sm:text-sm">
+          <p className={`truncate font-display font-semibold text-white ${sz.title}`}>
             {gps.locationName || 'Lokasi Lapangan'}
           </p>
           {watermarkConfig.showAddress && gps.address && (
-            <p className="line-clamp-2 text-[11px] leading-snug text-zinc-200/80">
+            <p className={`line-clamp-3 leading-snug text-zinc-100/90 ${sz.body}`}>
               {gps.address}
             </p>
           )}
           {watermarkConfig.showCoordinates && (
-            <p className="truncate font-mono text-[10px] font-medium text-amber-300 tabular-nums sm:text-[11px]">
+            <p className={`font-mono font-medium text-amber-300 tabular-nums ${sz.mono}`}>
               {coordText}
               {watermarkConfig.showAltitude && altText ? ` · ${altText}` : ''}
             </p>
           )}
           {watermarkConfig.showDateTime && (
-            <p className="truncate font-mono text-[10px] font-medium text-white/90 tabular-nums sm:text-[11px]">
+            <p className={`font-mono font-medium text-white/95 tabular-nums ${sz.mono}`}>
               {formattedTime.combined}
             </p>
           )}
           {watermarkConfig.customNote.trim() && (
-            <p className="truncate text-[11px] font-medium text-amber-200/90">
+            <p className={`truncate font-medium text-amber-200/95 ${sz.body}`}>
               {watermarkConfig.customNote.trim()}
             </p>
           )}

@@ -32,8 +32,9 @@ export function getDefaultPreferences(): PersistedPreferences {
       altitude: 14,
       accuracy: null,
       heading: 35,
-      locationName: 'Monumen Nasional',
-      address: 'Gambir, Jakarta Pusat, DKI Jakarta, Indonesia',
+      locationName: 'Monumen Nasional (Monas)',
+      address:
+        'Jl. Medan Merdeka Selatan, Kel. Gambir, Kec. Gambir, Kota Jakarta Pusat, DKI Jakarta 10110, Indonesia',
       updatedAt: Date.now(),
     },
     dateTimeConfig: {
@@ -43,13 +44,14 @@ export function getDefaultPreferences(): PersistedPreferences {
       format: 'short',
       timezoneLabel: 'auto',
       showSeconds: true,
+      showDayName: true,
     },
     watermarkConfig: {
       enabled: true,
       style: 'card',
       position: 'bottom-left',
       scale: 'medium',
-      opacity: 0.72,
+      opacity: 0.58,
       showCoordinates: true,
       showAddress: true,
       showDateTime: true,
@@ -76,7 +78,11 @@ export function loadPreferences(): PersistedPreferences {
     return {
       gpsMode: parsed.gpsMode ?? defaults.gpsMode,
       manualGps: { ...defaults.manualGps, ...(parsed.manualGps ?? {}) },
-      dateTimeConfig: { ...defaults.dateTimeConfig, ...(parsed.dateTimeConfig ?? {}) },
+      dateTimeConfig: {
+        ...defaults.dateTimeConfig,
+        ...(parsed.dateTimeConfig ?? {}),
+        showDayName: parsed.dateTimeConfig?.showDayName ?? true,
+      },
       watermarkConfig: { ...defaults.watermarkConfig, ...(parsed.watermarkConfig ?? {}) },
       cameraSettings: { ...defaults.cameraSettings, ...(parsed.cameraSettings ?? {}) },
     };

@@ -279,7 +279,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 </div>
                 <textarea
                   id="location-address"
-                  rows={2}
+                  rows={3}
                   value={gps.address}
                   onChange={(e) => onUpdateGpsData({ address: e.target.value })}
                   placeholder="Alamat lengkap akan terisi otomatis dari GPS"
@@ -528,10 +528,10 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               <div className="grid grid-cols-1 gap-1.5">
                 {(
                   [
-                    { id: 'short', label: 'Ringkas (09 Des 2026)' },
-                    { id: 'numeric', label: 'Angka (09/12/2026)' },
-                    { id: 'full', label: 'Lengkap (Rabu, 09 Desember 2026)' },
-                    { id: 'iso', label: 'Standar ISO (2026-12-09)' },
+                    { id: 'short', label: 'Ringkas (Kamis, 10 Des 2026)' },
+                    { id: 'numeric', label: 'Angka (Kamis, 10/12/2026)' },
+                    { id: 'full', label: 'Lengkap (Kamis, 10 Desember 2026)' },
+                    { id: 'iso', label: 'Standar ISO (Kamis, 2026-12-10)' },
                   ] as Array<{ id: DateFormatPreset; label: string }>
                 ).map((item) => (
                   <button
@@ -573,6 +573,20 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   ))}
                 </div>
               </div>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#0B0C0E] px-3 py-2.5">
+                <span className="text-xs font-medium text-zinc-200">
+                  Tampilkan Nama Hari
+                </span>
+                <input
+                  type="checkbox"
+                  checked={dateTimeConfig.showDayName !== false}
+                  onChange={(e) =>
+                    onUpdateDateTimeConfig({ showDayName: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-amber-500"
+                />
+              </label>
 
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#0B0C0E] px-3 py-2.5">
                 <span className="text-xs font-medium text-zinc-200">
@@ -768,7 +782,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 <div>
                   <div className="mb-1.5 flex items-center justify-between text-xs">
                     <span className="font-medium text-zinc-300">
-                      Kegelapan Latar Watermark
+                      Kepekatan Latar Transparan
                     </span>
                     <span className="font-mono text-zinc-400 tabular-nums">
                       {Math.round(watermarkConfig.opacity * 100)}%
@@ -776,8 +790,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   </div>
                   <input
                     type="range"
-                    min={0.4}
-                    max={0.95}
+                    min={0.2}
+                    max={0.9}
                     step={0.05}
                     value={watermarkConfig.opacity}
                     onChange={(e) =>

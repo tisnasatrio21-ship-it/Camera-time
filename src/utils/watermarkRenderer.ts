@@ -46,21 +46,35 @@ function wrapTextLines(
   maxWidth: number,
   maxLines: number
 ): string[] {
-  if (!text.trim()) return [];
+  if (!text.trim() || maxLines <= 0) return [];
   const words = text.trim().split(/\s+/);
   const lines: string[] = [];
   let current = '';
 
-  for (const word of words) {
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
     const test = current ? `${current} ${word}` : word;
     if (ctx.measureText(test).width <= maxWidth) {
       current = test;
     } else {
+      if (lines.length === maxLines - 1) {
+        // On the final allowed line, append ellipsis if truncated
+        let truncated = current ? `${current} ${word}` : word;
+        while (
+          truncated.length > 3 &&
+          ctx.measureText(`${truncated}…`).width > maxWidth
+        ) {
+          truncated = truncated.slice(0, -1).trimEnd();
+        }
+        lines.push(`${truncated}…`);
+        current = '';
+        break;
+      }
       if (current) lines.push(current);
       current = word;
-      if (lines.length === maxLines - 1) break;
     }
   }
+
   if (current && lines.length < maxLines) {
     lines.push(current);
   }
@@ -189,13 +203,13 @@ export function renderPhotoToDataUrl(params: RenderWatermarkParams): {
   const minDim = Math.min(canvas.width, canvas.height);
   const scaleFactor =
     watermarkConfig.scale === 'small'
-      ? 0.85
+      ? 1.05
       : watermarkConfig.scale === 'large'
-        ? 1.22
-        : 1.0;
+        ? 1.62
+        : 1.32;
 
   const u = (minDim / 1000) * scaleFactor;
-  const margin = Math.round(28 * u);
+  const margin = Math.round(24 * u);
   const formattedTime = formatDisplayDateTime(dateTimeConfig, referenceDate);
   const coordText = formatCoordinates(gps.latitude, gps.longitude, coordFormat);
   const altText =
@@ -205,9 +219,23 @@ export function renderPhotoToDataUrl(params: RenderWatermarkParams): {
     const isTop =
       watermarkConfig.position === 'top-left' ||
       watermarkConfig.position === 'top-right';
-    const barHeight = Math.round(
-      (watermarkConfig.showAddress || watermarkConfig.customNote ? 116 : 86) * u
-    );
+    const padX = Math.round(24 * u);
+    const badgeSize = Math.round(62 * u);
+    const leftTextX =
+      watermarkConfig.showCompassBadge ? padX + Math.round(78 * u) : padX;
+
+    ctx.font = `400 ${Math.round(17 * u)}px "DM Sans", sans-serif`;
+    const maxAddrW = Math.max(200, canvas.width * 0.6 - leftTextX);
+    const addrLines =
+      watermarkConfig.showAddress && gps.address
+        ? wrapTextLines(ctx, gps.address, maxAddrW, 2)
+        : [];
+
+    const extraAddrH = addrLines.length > 1 ? Math.round(23 * u) : 0;
+    const barHeight =
+      Math.round(
+        (watermarkConfig.showAddress || watermarkConfig.customNote ? 124 : 92) * u
+      ) + extraAddrH;
     const barY = isTop ? 0 : canvas.height - barHeight;
 
     ctx.save();
@@ -218,12 +246,7 @@ export function renderPhotoToDataUrl(params: RenderWatermarkParams): {
     ctx.fillStyle = 'rgba(245, 158, 11, 0.5)';
     ctx.fillRect(0, isTop ? barY + barHeight - 2 * u : barY, canvas.width, Math.max(1.5, 2 * u));
 
-    const padX = Math.round(28 * u);
-    const leftTextX =
-      watermarkConfig.showCompassBadge ? padX + Math.round(74 * u) : padX;
-
     if (watermarkConfig.showCompassBadge) {
-      const badgeSize = Math.round(58 * u);
       drawMiniCompassMapBadge(
         ctx,
         padX,
@@ -236,27 +259,30 @@ export function renderPhotoToDataUrl(params: RenderWatermarkParams): {
     // Left block: Location name + address + coords
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
-    let curY = barY + Math.round(18 * u);
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = Math.round(4 * u);
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = Math.round(1 * u);
+    let curY = barY + Math.round(16 * u);
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `600 ${Math.round(24 * u)}px "Outfit", sans-serif`;
+    ctx.font = `600 ${Math.round(25 * u)}px "Outfit", sans-serif`;
     ctx.fillText(gps.locationName || 'Lokasi Lapangan', leftTextX, curY);
-    curY += Math.round(30 * u);
+    curY += Math.round(31 * u);
 
-    if (watermarkConfig.showAddress && gps.address) {
-      ctx.fillStyle = 'rgba(244, 244, 245, 0.78)';
-      ctx.font = `400 ${Math.round(16 * u)}px "DM Sans", sans-serif`;
-      const maxAddrW = canvas.width * 0.56 - leftTextX;
-      const addrLines = wrapTextLines(ctx, gps.address, Math.max(180, maxAddrW), 1);
-      if (addrLines[0]) {
-        ctx.fillText(addrLines[0], leftTextX, curY);
+    if (addrLines.length > 0) {
+      ctx.fillStyle = 'rgba(244, 244, 245, 0.88)';
+      ctx.font = `400 ${Math.round(17 * u)}px "DM Sans", sans-serif`;
+      for (const line of addrLines) {
+        ctx.fillText(line, leftTextX, curY);
         curY += Math.round(22 * u);
       }
+      curY += Math.round(2 * u);
     }
 
     if (watermarkConfig.showCoordinates) {
       ctx.fillStyle = '#FCD34D';
-      ctx.font = `500 ${Math.round(16 * u)}px "JetBrains Mono", monospace`;
+      ctx.font = `500 ${Math.round(17 * u)}px "JetBrains Mono", monospace`;
       const metaParts = [
         coordText,
         watermarkConfig.showAltitude && altText ? altText : null,
@@ -267,23 +293,23 @@ export function renderPhotoToDataUrl(params: RenderWatermarkParams): {
     // Right block: Date/time & custom note
     ctx.textAlign = 'right';
     const rightX = canvas.width - padX;
-    let rightY = barY + Math.round(20 * u);
+    let rightY = barY + Math.round(18 * u);
 
     if (watermarkConfig.showDateTime) {
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `600 ${Math.round(20 * u)}px "JetBrains Mono", monospace`;
+      ctx.font = `600 ${Math.round(21 * u)}px "JetBrains Mono", monospace`;
       ctx.fillText(formattedTime.timeLine, rightX, rightY);
-      rightY += Math.round(26 * u);
+      rightY += Math.round(27 * u);
 
-      ctx.fillStyle = 'rgba(244, 244, 245, 0.8)';
-      ctx.font = `500 ${Math.round(16 * u)}px "DM Sans", sans-serif`;
+      ctx.fillStyle = 'rgba(244, 244, 245, 0.86)';
+      ctx.font = `500 ${Math.round(17 * u)}px "DM Sans", sans-serif`;
       ctx.fillText(formattedTime.dateLine, rightX, rightY);
-      rightY += Math.round(24 * u);
+      rightY += Math.round(25 * u);
     }
 
     if (watermarkConfig.customNote.trim()) {
-      ctx.fillStyle = 'rgba(252, 211, 77, 0.92)';
-      ctx.font = `500 ${Math.round(15 * u)}px "DM Sans", sans-serif`;
+      ctx.fillStyle = 'rgba(252, 211, 77, 0.94)';
+      ctx.font = `500 ${Math.round(16 * u)}px "DM Sans", sans-serif`;
       ctx.fillText(watermarkConfig.customNote.trim(), rightX, rightY);
     }
 
@@ -304,29 +330,43 @@ export function renderPhotoToDataUrl(params: RenderWatermarkParams): {
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = Math.round(2 * u);
 
+    const padX = Math.round(16 * u);
+    const padY = Math.round(12 * u);
+    const maxContentW = Math.min(Math.round(640 * u), canvas.width - margin * 2 - padX * 2);
+
     const lines: Array<{ text: string; font: string; color: string; lineH: number }> = [];
 
     if (watermarkConfig.showDateTime) {
-      lines.push({
-        text: formattedTime.combined,
-        font: `700 ${Math.round(24 * u)}px "JetBrains Mono", monospace`,
-        color: '#FBBF24',
-        lineH: Math.round(30 * u),
-      });
+      const dtFont = `700 ${Math.round(23 * u)}px "JetBrains Mono", monospace`;
+      ctx.font = dtFont;
+      const dtLines = wrapTextLines(ctx, formattedTime.combined, maxContentW, 2);
+      for (const l of dtLines) {
+        lines.push({
+          text: l,
+          font: dtFont,
+          color: '#FCD34D',
+          lineH: Math.round(29 * u),
+        });
+      }
     }
     lines.push({
       text: gps.locationName || 'Lokasi Lapangan',
-      font: `600 ${Math.round(21 * u)}px "Outfit", sans-serif`,
+      font: `600 ${Math.round(22 * u)}px "Outfit", sans-serif`,
       color: '#FFFFFF',
-      lineH: Math.round(26 * u),
+      lineH: Math.round(28 * u),
     });
     if (watermarkConfig.showAddress && gps.address) {
-      lines.push({
-        text: gps.address,
-        font: `400 ${Math.round(16 * u)}px "DM Sans", sans-serif`,
-        color: 'rgba(255, 255, 255, 0.9)',
-        lineH: Math.round(22 * u),
-      });
+      const addrFont = `400 ${Math.round(17 * u)}px "DM Sans", sans-serif`;
+      ctx.font = addrFont;
+      const minimalAddrLines = wrapTextLines(ctx, gps.address, maxContentW, 3);
+      for (const addrLine of minimalAddrLines) {
+        lines.push({
+          text: addrLine,
+          font: addrFont,
+          color: 'rgba(255, 255, 255, 0.94)',
+          lineH: Math.round(23 * u),
+        });
+      }
     }
     if (watermarkConfig.showCoordinates) {
       const coordLine = [
@@ -335,25 +375,55 @@ export function renderPhotoToDataUrl(params: RenderWatermarkParams): {
       ]
         .filter(Boolean)
         .join(' · ');
-      lines.push({
-        text: coordLine,
-        font: `500 ${Math.round(16 * u)}px "JetBrains Mono", monospace`,
-        color: 'rgba(255, 255, 255, 0.86)',
-        lineH: Math.round(22 * u),
-      });
+      const coordFont = `500 ${Math.round(16 * u)}px "JetBrains Mono", monospace`;
+      ctx.font = coordFont;
+      const coordLines = wrapTextLines(ctx, coordLine, maxContentW, 2);
+      for (const cl of coordLines) {
+        lines.push({
+          text: cl,
+          font: coordFont,
+          color: 'rgba(255, 255, 255, 0.9)',
+          lineH: Math.round(22 * u),
+        });
+      }
     }
     if (watermarkConfig.customNote.trim()) {
       lines.push({
         text: watermarkConfig.customNote.trim(),
-        font: `500 ${Math.round(15 * u)}px "DM Sans", sans-serif`,
+        font: `500 ${Math.round(16 * u)}px "DM Sans", sans-serif`,
         color: '#FDE68A',
-        lineH: Math.round(21 * u),
+        lineH: Math.round(22 * u),
       });
     }
 
-    const totalH = lines.reduce((acc, item) => acc + item.lineH, 0);
-    const anchorX = isRight ? canvas.width - margin : margin;
-    let curY = isTop ? margin : canvas.height - margin - totalH;
+    let maxLineW = 0;
+    for (const line of lines) {
+      ctx.font = line.font;
+      const w = ctx.measureText(line.text).width;
+      if (w > maxLineW) maxLineW = w;
+    }
+
+    const boxW = Math.min(canvas.width - margin * 2, Math.ceil(maxLineW) + padX * 2);
+    const totalTextH = lines.reduce((acc, item) => acc + item.lineH, 0);
+    const boxH = totalTextH + padY * 2;
+    const boxX = isRight ? canvas.width - margin - boxW : margin;
+    const boxY = isTop ? margin : canvas.height - margin - boxH;
+
+    // Semi-transparent dark backdrop so text stays crisp on any background
+    ctx.save();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    drawRoundedRect(ctx, boxX, boxY, boxW, boxH, Math.round(12 * u));
+    ctx.fillStyle = `rgba(11, 12, 16, ${watermarkConfig.opacity})`;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = Math.max(1, 1.5 * u);
+    ctx.stroke();
+    ctx.restore();
+
+    const anchorX = isRight ? boxX + boxW - padX : boxX + padX;
+    let curY = boxY + padY;
 
     for (const line of lines) {
       ctx.font = line.font;
@@ -369,24 +439,40 @@ export function renderPhotoToDataUrl(params: RenderWatermarkParams): {
     const pad = Math.round(18 * u);
     const badgeSize = watermarkConfig.showCompassBadge ? Math.round(68 * u) : 0;
     const badgeGap = watermarkConfig.showCompassBadge ? Math.round(16 * u) : 0;
-    const maxCardW = Math.min(Math.round(560 * u), canvas.width - margin * 2);
-    const textMaxW = maxCardW - pad * 2 - badgeSize - badgeGap;
+    const maxCardW = Math.min(Math.round(680 * u), canvas.width - margin * 2);
+    const textMaxW = Math.max(140, maxCardW - pad * 2 - badgeSize - badgeGap);
 
-    ctx.font = `400 ${Math.round(15 * u)}px "DM Sans", sans-serif`;
+    ctx.font = `400 ${Math.round(16 * u)}px "DM Sans", sans-serif`;
     const addressLines =
       watermarkConfig.showAddress && gps.address
-        ? wrapTextLines(ctx, gps.address, textMaxW, 2)
+        ? wrapTextLines(ctx, gps.address, textMaxW, 3)
         : [];
 
-    ctx.font = `500 ${Math.round(15 * u)}px "DM Sans", sans-serif`;
+    ctx.font = `500 ${Math.round(16 * u)}px "JetBrains Mono", monospace`;
+    const coordParts = [
+      coordText,
+      watermarkConfig.showAltitude && altText ? altText : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const coordLines = watermarkConfig.showCoordinates
+      ? wrapTextLines(ctx, coordParts, textMaxW, 2)
+      : [];
+
+    ctx.font = `500 ${Math.round(16 * u)}px "JetBrains Mono", monospace`;
+    const dateLines = watermarkConfig.showDateTime
+      ? wrapTextLines(ctx, formattedTime.combined, textMaxW, 2)
+      : [];
+
+    ctx.font = `500 ${Math.round(16 * u)}px "DM Sans", sans-serif`;
     const noteLines = watermarkConfig.customNote.trim()
       ? wrapTextLines(ctx, watermarkConfig.customNote.trim(), textMaxW, 1)
       : [];
 
-    const titleH = Math.round(28 * u);
-    const addrH = addressLines.length * Math.round(20 * u);
-    const coordH = watermarkConfig.showCoordinates ? Math.round(22 * u) : 0;
-    const dateH = watermarkConfig.showDateTime ? Math.round(22 * u) : 0;
+    const titleH = Math.round(30 * u);
+    const addrH = addressLines.length * Math.round(22 * u);
+    const coordH = coordLines.length * Math.round(22 * u);
+    const dateH = dateLines.length * Math.round(22 * u);
     const noteH = noteLines.length > 0 ? Math.round(22 * u) : 0;
 
     const textBlockH =
@@ -431,48 +517,60 @@ export function renderPhotoToDataUrl(params: RenderWatermarkParams): {
     let curY = cardY + pad;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = Math.round(4 * u);
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = Math.round(1 * u);
 
     // Location Title
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = `600 ${Math.round(21 * u)}px "Outfit", sans-serif`;
-    ctx.fillText(gps.locationName || 'Lokasi Lapangan', textX, curY);
+    ctx.font = `600 ${Math.round(22 * u)}px "Outfit", sans-serif`;
+    const titleLines = wrapTextLines(
+      ctx,
+      gps.locationName || 'Lokasi Lapangan',
+      textMaxW,
+      1
+    );
+    ctx.fillText(titleLines[0] || 'Lokasi Lapangan', textX, curY);
     curY += titleH;
 
     // Address lines
     if (addressLines.length > 0) {
-      ctx.fillStyle = 'rgba(244, 244, 245, 0.78)';
-      ctx.font = `400 ${Math.round(15 * u)}px "DM Sans", sans-serif`;
+      ctx.fillStyle = 'rgba(244, 244, 245, 0.9)';
+      ctx.font = `400 ${Math.round(16 * u)}px "DM Sans", sans-serif`;
       for (const line of addressLines) {
         ctx.fillText(line, textX, curY);
-        curY += Math.round(20 * u);
+        curY += Math.round(22 * u);
       }
       curY += Math.round(4 * u);
     }
 
     // Coordinates & Altitude
-    if (watermarkConfig.showCoordinates) {
+    if (coordLines.length > 0) {
       ctx.fillStyle = '#FCD34D';
-      ctx.font = `500 ${Math.round(15 * u)}px "JetBrains Mono", monospace`;
-      const parts = [
-        coordText,
-        watermarkConfig.showAltitude && altText ? altText : null,
-      ].filter(Boolean);
-      ctx.fillText(parts.join(' · '), textX, curY);
-      curY += Math.round(22 * u) + Math.round(4 * u);
+      ctx.font = `500 ${Math.round(16 * u)}px "JetBrains Mono", monospace`;
+      for (const line of coordLines) {
+        ctx.fillText(line, textX, curY);
+        curY += Math.round(22 * u);
+      }
+      curY += Math.round(4 * u);
     }
 
     // Date & Time
-    if (watermarkConfig.showDateTime) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-      ctx.font = `500 ${Math.round(15 * u)}px "JetBrains Mono", monospace`;
-      ctx.fillText(formattedTime.combined, textX, curY);
-      curY += Math.round(22 * u) + Math.round(2 * u);
+    if (dateLines.length > 0) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      ctx.font = `500 ${Math.round(16 * u)}px "JetBrains Mono", monospace`;
+      for (const line of dateLines) {
+        ctx.fillText(line, textX, curY);
+        curY += Math.round(22 * u);
+      }
+      curY += Math.round(2 * u);
     }
 
     // Custom Note
     if (noteLines.length > 0) {
-      ctx.fillStyle = 'rgba(252, 211, 77, 0.85)';
-      ctx.font = `500 ${Math.round(14 * u)}px "DM Sans", sans-serif`;
+      ctx.fillStyle = 'rgba(252, 211, 77, 0.92)';
+      ctx.font = `500 ${Math.round(16 * u)}px "DM Sans", sans-serif`;
       ctx.fillText(noteLines[0], textX, curY);
     }
 

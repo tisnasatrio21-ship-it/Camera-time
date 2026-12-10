@@ -260,12 +260,12 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
                 Alamat Lengkap
               </label>
               <textarea
-                rows={2}
+                rows={3}
                 value={gps.address}
                 onChange={(e) =>
                   setGps((prev) => ({ ...prev, address: e.target.value }))
                 }
-                className="w-full resize-none rounded-xl border border-white/10 bg-[#0B0C0E] px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                className="w-full resize-none rounded-xl border border-white/10 bg-[#0B0C0E] px-3 py-2 text-xs leading-relaxed text-white focus:border-amber-500 focus:outline-none"
               />
             </div>
 

@@ -28,6 +28,7 @@ export interface DateTimeConfig {
   format: DateFormatPreset;
   timezoneLabel: TimezoneLabel;
   showSeconds: boolean;
+  showDayName: boolean;
 }
 
 export type WatermarkStyle = 'card' | 'strip' | 'minimal';
