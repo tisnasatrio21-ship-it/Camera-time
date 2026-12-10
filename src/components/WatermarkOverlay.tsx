@@ -137,7 +137,7 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
               {gps.locationName || 'Lokasi Lapangan'}
             </p>
             {watermarkConfig.showAddress && gps.address && (
-              <p className={`line-clamp-2 leading-snug text-zinc-100/90 ${sz.body}`}>
+              <p className={`line-clamp-3 leading-snug text-zinc-100/90 ${sz.body}`}>
                 {gps.address}
               </p>
             )}
@@ -209,7 +209,7 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
           {gps.locationName || 'Lokasi Lapangan'}
         </p>
         {watermarkConfig.showAddress && gps.address && (
-          <p className={`line-clamp-3 leading-snug text-white/95 ${sz.body}`}>
+          <p className={`line-clamp-4 leading-snug text-white/95 ${sz.body}`}>
             {gps.address}
           </p>
         )}
@@ -249,7 +249,7 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
             {gps.locationName || 'Lokasi Lapangan'}
           </p>
           {watermarkConfig.showAddress && gps.address && (
-            <p className={`line-clamp-3 leading-snug text-zinc-100/90 ${sz.body}`}>
+            <p className={`line-clamp-4 leading-snug text-zinc-100/90 ${sz.body}`}>
               {gps.address}
             </p>
           )}

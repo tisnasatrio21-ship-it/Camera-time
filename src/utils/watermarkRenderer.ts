@@ -228,10 +228,11 @@ export function renderPhotoToDataUrl(params: RenderWatermarkParams): {
     const maxAddrW = Math.max(200, canvas.width * 0.6 - leftTextX);
     const addrLines =
       watermarkConfig.showAddress && gps.address
-        ? wrapTextLines(ctx, gps.address, maxAddrW, 2)
+        ? wrapTextLines(ctx, gps.address, maxAddrW, 3)
         : [];
 
-    const extraAddrH = addrLines.length > 1 ? Math.round(23 * u) : 0;
+    const extraAddrH =
+      addrLines.length > 1 ? Math.round((addrLines.length - 1) * 23 * u) : 0;
     const barHeight =
       Math.round(
         (watermarkConfig.showAddress || watermarkConfig.customNote ? 124 : 92) * u
@@ -358,7 +359,7 @@ export function renderPhotoToDataUrl(params: RenderWatermarkParams): {
     if (watermarkConfig.showAddress && gps.address) {
       const addrFont = `400 ${Math.round(17 * u)}px "DM Sans", sans-serif`;
       ctx.font = addrFont;
-      const minimalAddrLines = wrapTextLines(ctx, gps.address, maxContentW, 3);
+      const minimalAddrLines = wrapTextLines(ctx, gps.address, maxContentW, 4);
       for (const addrLine of minimalAddrLines) {
         lines.push({
           text: addrLine,
@@ -445,7 +446,7 @@ export function renderPhotoToDataUrl(params: RenderWatermarkParams): {
     ctx.font = `400 ${Math.round(16 * u)}px "DM Sans", sans-serif`;
     const addressLines =
       watermarkConfig.showAddress && gps.address
-        ? wrapTextLines(ctx, gps.address, textMaxW, 3)
+        ? wrapTextLines(ctx, gps.address, textMaxW, 4)
         : [];
 
     ctx.font = `500 ${Math.round(16 * u)}px "JetBrains Mono", monospace`;

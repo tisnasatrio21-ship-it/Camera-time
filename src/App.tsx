@@ -121,6 +121,7 @@ export default function App() {
           ...current,
           locationName: result.locationName,
           address: result.address,
+          addressParts: result.addressParts,
         }));
       }
     },

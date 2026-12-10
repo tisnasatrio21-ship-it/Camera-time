@@ -4,6 +4,15 @@ export type CoordFormat = 'decimal' | 'dms';
 
 export type GpsStatus = 'idle' | 'searching' | 'locked' | 'denied' | 'unavailable' | 'manual';
 
+export interface AddressParts {
+  kampung: string;
+  desa: string;
+  kecamatan: string;
+  kabupaten: string;
+  provinsi: string;
+  kodePos: string;
+}
+
 export interface GpsData {
   latitude: number;
   longitude: number;
@@ -12,6 +21,7 @@ export interface GpsData {
   heading: number | null;
   locationName: string;
   address: string;
+  addressParts?: AddressParts;
   updatedAt: number;
 }
 

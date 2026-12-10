@@ -1,4 +1,5 @@
 import {
+  AddressParts,
   CoordFormat,
   DateFormatPreset,
   DateTimeConfig,
@@ -174,130 +175,205 @@ export function formatCompassHeading(heading: number | null): string {
   return `${Math.round(heading)}° ${dirs[idx]}`;
 }
 
+function ensurePrefix(value: string, pattern: RegExp, prefix: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  return pattern.test(trimmed) ? trimmed : `${prefix} ${trimmed}`;
+}
+
+export function formatAddressFromParts(parts: AddressParts): string {
+  const segments: string[] = [];
+  const pushClean = (val: string) => {
+    const t = val.trim();
+    if (!t) return;
+    const exists = segments.some((s) => s.toLowerCase() === t.toLowerCase());
+    if (!exists) segments.push(t);
+  };
+
+  pushClean(parts.kampung);
+  pushClean(parts.desa);
+  pushClean(parts.kecamatan);
+  pushClean(parts.kabupaten);
+
+  const provWithZip = [parts.provinsi.trim(), parts.kodePos.trim()]
+    .filter(Boolean)
+    .join(' ');
+  pushClean(provWithZip);
+
+  return segments.join(', ');
+}
+
 export async function reverseGeocode(
   latitude: number,
   longitude: number
-): Promise<{ locationName: string; address: string } | null> {
+): Promise<{
+  locationName: string;
+  address: string;
+  addressParts: AddressParts;
+} | null> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 7000);
+  const timeout = window.setTimeout(() => controller.abort(), 8000);
 
-  const pushUnique = (list: string[], value?: string | null) => {
-    const cleaned = value?.trim();
-    if (!cleaned) return;
-    const exists = list.some(
-      (item) => item.toLowerCase() === cleaned.toLowerCase()
-    );
-    if (!exists) {
-      list.push(cleaned);
-    }
-  };
-
-  try {
+  const fetchNominatim = async () => {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
       latitude.toFixed(6)
     )}&lon=${encodeURIComponent(longitude.toFixed(6))}&zoom=18&addressdetails=1&accept-language=id`;
-
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: {
-        Accept: 'application/json',
-      },
+      headers: { Accept: 'application/json' },
     });
+    if (!res.ok) return null;
+    return (await res.json()) as {
+      name?: string;
+      display_name?: string;
+      address?: Record<string, string>;
+    };
+  };
 
-    if (res.ok) {
-      const data = (await res.json()) as {
-        name?: string;
-        display_name?: string;
-        address?: Record<string, string>;
-      };
-
-      const addr = data.address ?? {};
-      const streetWithNumber = [addr.road, addr.house_number]
-        .filter(Boolean)
-        .join(' No. ')
-        .trim();
-
-      const primary =
-        data.name ||
-        addr.amenity ||
-        addr.building ||
-        addr.tourism ||
-        addr.shop ||
-        addr.office ||
-        streetWithNumber ||
-        addr.neighbourhood ||
-        addr.suburb ||
-        addr.village ||
-        addr.town ||
-        addr.city ||
-        'Lokasi Terdeteksi';
-
-      const parts: string[] = [];
-      pushUnique(parts, streetWithNumber || addr.pedestrian || addr.footway);
-      pushUnique(parts, addr.hamlet || addr.quarter || addr.neighbourhood);
-      pushUnique(parts, addr.village || addr.suburb || addr.residential);
-      pushUnique(parts, addr.city_district || addr.district);
-      pushUnique(parts, addr.city || addr.town || addr.municipality || addr.county);
-      pushUnique(parts, addr.state || addr.region);
-      pushUnique(parts, addr.postcode);
-      pushUnique(parts, addr.country);
-
-      const formattedAddress =
-        parts.length >= 2
-          ? parts.join(', ')
-          : data.display_name || parts.join(', ') || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
-
-      return {
-        locationName: primary,
-        address: formattedAddress,
-      };
-    }
-  } catch {
-    // Fall through to secondary reverse geocoder
-  } finally {
-    window.clearTimeout(timeout);
-  }
-
-  // Fallback reverse geocoder (BigDataCloud)
-  try {
-    const fallbackUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
+  const fetchBigDataCloud = async () => {
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
       latitude.toFixed(6)
     )}&longitude=${encodeURIComponent(longitude.toFixed(6))}&localityLanguage=id`;
-    const fallbackRes = await fetch(fallbackUrl);
-    if (!fallbackRes.ok) return null;
-
-    const fb = (await fallbackRes.json()) as {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    return (await res.json()) as {
       locality?: string;
       city?: string;
       principalSubdivision?: string;
       countryName?: string;
       postcode?: string;
       localityInfo?: {
-        administrative?: Array<{ name?: string; order?: number }>;
+        administrative?: Array<{
+          name?: string;
+          adminLevel?: number;
+          order?: number;
+        }>;
       };
     };
+  };
 
-    const parts: string[] = [];
-    pushUnique(parts, fb.locality);
-    const adminLevels = (fb.localityInfo?.administrative ?? [])
-      .slice()
-      .sort((a, b) => (b.order ?? 0) - (a.order ?? 0));
-    for (const item of adminLevels) {
-      pushUnique(parts, item.name);
-    }
-    pushUnique(parts, fb.city);
-    pushUnique(parts, fb.principalSubdivision);
-    pushUnique(parts, fb.postcode);
-    pushUnique(parts, fb.countryName);
+  try {
+    const [nomRes, bdcRes] = await Promise.allSettled([
+      fetchNominatim(),
+      fetchBigDataCloud(),
+    ]);
 
-    if (parts.length === 0) return null;
+    const nom = nomRes.status === 'fulfilled' ? nomRes.value : null;
+    const bdc = bdcRes.status === 'fulfilled' ? bdcRes.value : null;
+
+    if (!nom && !bdc) return null;
+
+    const addr = nom?.address ?? {};
+    const adminList = bdc?.localityInfo?.administrative ?? [];
+    const findAdmin = (level: number) =>
+      adminList.find((item) => item.adminLevel === level)?.name?.trim() || '';
+
+    const streetWithNumber = [addr.road, addr.house_number]
+      .filter(Boolean)
+      .join(' No. ')
+      .trim();
+
+    const kampungRaw =
+      addr.hamlet ||
+      addr.isolated_dwelling ||
+      addr.neighbourhood ||
+      addr.quarter ||
+      addr.allotments ||
+      findAdmin(8) ||
+      findAdmin(9) ||
+      streetWithNumber ||
+      addr.pedestrian ||
+      addr.footway ||
+      '';
+
+    // Combine street + kampung if both exist and differ
+    const kampungCombined =
+      streetWithNumber &&
+      kampungRaw &&
+      streetWithNumber.toLowerCase() !== kampungRaw.toLowerCase()
+        ? `${kampungRaw}, ${streetWithNumber}`
+        : kampungRaw || streetWithNumber;
+
+    const desaRaw =
+      addr.village ||
+      addr.suburb ||
+      addr.residential ||
+      findAdmin(7) ||
+      bdc?.locality ||
+      '';
+
+    // In OSM Indonesia, `municipality` is often Kecamatan when `county` (Kabupaten) is also present
+    const kecamatanRaw =
+      addr.city_district ||
+      addr.subdistrict ||
+      addr.district ||
+      (addr.county ? addr.municipality : '') ||
+      findAdmin(6) ||
+      '';
+
+    const kabupatenRaw =
+      findAdmin(5) ||
+      addr.city ||
+      addr.town ||
+      addr.county ||
+      addr.regency ||
+      (!addr.county ? addr.municipality : '') ||
+      bdc?.city ||
+      '';
+
+    const provinsiRaw =
+      findAdmin(4) ||
+      addr.state ||
+      addr.region ||
+      bdc?.principalSubdivision ||
+      '';
+
+    const kodePosRaw = addr.postcode || bdc?.postcode || '';
+
+    const addressParts: AddressParts = {
+      kampung: kampungCombined,
+      desa: desaRaw
+        ? ensurePrefix(desaRaw, /^(desa|kel\.|kelurahan|gampong|nagari)\b/i, 'Desa/Kel.')
+        : '',
+      kecamatan: kecamatanRaw
+        ? ensurePrefix(kecamatanRaw, /^(kec\.|kecamatan|distrik)\b/i, 'Kec.')
+        : '',
+      kabupaten: kabupatenRaw
+        ? ensurePrefix(kabupatenRaw, /^(kab\.|kabupaten|kota)\b/i, 'Kab.')
+        : '',
+      provinsi: provinsiRaw,
+      kodePos: kodePosRaw,
+    };
+
+    const primary =
+      nom?.name ||
+      addr.amenity ||
+      addr.building ||
+      addr.tourism ||
+      addr.shop ||
+      addr.office ||
+      kampungRaw ||
+      streetWithNumber ||
+      desaRaw ||
+      kecamatanRaw ||
+      kabupatenRaw ||
+      'Lokasi Terdeteksi';
+
+    const composed = formatAddressFromParts(addressParts);
+    const address =
+      composed ||
+      nom?.display_name ||
+      `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
 
     return {
-      locationName: fb.locality || fb.city || 'Lokasi Terdeteksi',
-      address: parts.join(', '),
+      locationName: primary,
+      address,
+      addressParts,
     };
   } catch {
     return null;
+  } finally {
+    window.clearTimeout(timeout);
   }
 }
 
@@ -312,19 +388,35 @@ export const LOCATION_PRESETS: Array<{
       longitude: 106.827153,
       altitude: 12,
       locationName: 'Monumen Nasional (Monas)',
+      addressParts: {
+        kampung: 'Jl. Medan Merdeka Selatan',
+        desa: 'Kel. Gambir',
+        kecamatan: 'Kec. Gambir',
+        kabupaten: 'Kota Jakarta Pusat',
+        provinsi: 'DKI Jakarta',
+        kodePos: '10110',
+      },
       address:
-        'Jl. Medan Merdeka Selatan, Kel. Gambir, Kec. Gambir, Kota Jakarta Pusat, DKI Jakarta 10110, Indonesia',
+        'Jl. Medan Merdeka Selatan, Kel. Gambir, Kec. Gambir, Kota Jakarta Pusat, DKI Jakarta 10110',
     },
   },
   {
-    label: 'Gedung Sate, Bandung',
+    label: 'Lembang, Bandung Barat',
     gps: {
-      latitude: -6.902481,
-      longitude: 107.61881,
-      altitude: 718,
-      locationName: 'Kawasan Gedung Sate',
+      latitude: -6.81682,
+      longitude: 107.61724,
+      altitude: 1250,
+      locationName: 'Kawasan Lembang',
+      addressParts: {
+        kampung: 'Kp. Sukamaju',
+        desa: 'Desa Kayuambon',
+        kecamatan: 'Kec. Lembang',
+        kabupaten: 'Kab. Bandung Barat',
+        provinsi: 'Jawa Barat',
+        kodePos: '40391',
+      },
       address:
-        'Jl. Diponegoro No. 22, Kel. Citarum, Kec. Bandung Wetan, Kota Bandung, Jawa Barat 40115, Indonesia',
+        'Kp. Sukamaju, Desa Kayuambon, Kec. Lembang, Kab. Bandung Barat, Jawa Barat 40391',
     },
   },
   {
@@ -334,8 +426,16 @@ export const LOCATION_PRESETS: Array<{
       longitude: 110.367067,
       altitude: 116,
       locationName: 'Tugu Pal Putih Yogyakarta',
+      addressParts: {
+        kampung: 'Jl. Jend. Sudirman',
+        desa: 'Kel. Gowongan',
+        kecamatan: 'Kec. Jetis',
+        kabupaten: 'Kota Yogyakarta',
+        provinsi: 'DI Yogyakarta',
+        kodePos: '55233',
+      },
       address:
-        'Jl. Jend. Sudirman, Kel. Gowongan, Kec. Jetis, Kota Yogyakarta, Daerah Istimewa Yogyakarta 55233, Indonesia',
+        'Jl. Jend. Sudirman, Kel. Gowongan, Kec. Jetis, Kota Yogyakarta, DI Yogyakarta 55233',
     },
   },
   {
@@ -345,8 +445,16 @@ export const LOCATION_PRESETS: Array<{
       longitude: 115.262477,
       altitude: 215,
       locationName: 'Pusat Kota Ubud',
+      addressParts: {
+        kampung: 'Br. Padang Tegal / Jl. Raya Ubud',
+        desa: 'Desa Ubud',
+        kecamatan: 'Kec. Ubud',
+        kabupaten: 'Kab. Gianyar',
+        provinsi: 'Bali',
+        kodePos: '80571',
+      },
       address:
-        'Jl. Raya Ubud, Desa Ubud, Kec. Ubud, Kabupaten Gianyar, Bali 80571, Indonesia',
+        'Br. Padang Tegal / Jl. Raya Ubud, Desa Ubud, Kec. Ubud, Kab. Gianyar, Bali 80571',
     },
   },
 ];

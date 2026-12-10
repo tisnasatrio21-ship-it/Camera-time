@@ -33,8 +33,16 @@ export function getDefaultPreferences(): PersistedPreferences {
       accuracy: null,
       heading: 35,
       locationName: 'Monumen Nasional (Monas)',
+      addressParts: {
+        kampung: 'Jl. Medan Merdeka Selatan',
+        desa: 'Kel. Gambir',
+        kecamatan: 'Kec. Gambir',
+        kabupaten: 'Kota Jakarta Pusat',
+        provinsi: 'DKI Jakarta',
+        kodePos: '10110',
+      },
       address:
-        'Jl. Medan Merdeka Selatan, Kel. Gambir, Kec. Gambir, Kota Jakarta Pusat, DKI Jakarta 10110, Indonesia',
+        'Jl. Medan Merdeka Selatan, Kel. Gambir, Kec. Gambir, Kota Jakarta Pusat, DKI Jakarta 10110',
       updatedAt: Date.now(),
     },
     dateTimeConfig: {

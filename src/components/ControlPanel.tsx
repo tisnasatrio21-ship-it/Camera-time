@@ -7,6 +7,7 @@ import {
   Stamp,
 } from 'lucide-react';
 import {
+  AddressParts,
   CoordFormat,
   DateFormatPreset,
   DateTimeConfig,
@@ -20,6 +21,7 @@ import {
   WatermarkStyle,
 } from '../types/camera';
 import {
+  formatAddressFromParts,
   formatCoordinates,
   formatDisplayDateTime,
   getLocalDateInputValue,
@@ -285,6 +287,57 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   placeholder="Alamat lengkap akan terisi otomatis dari GPS"
                   className="w-full resize-none rounded-xl border border-white/10 bg-[#0B0C0E] px-3 py-2 text-xs leading-relaxed text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
                 />
+              </div>
+
+              {/* Structured Administrative Details: Kampung, Desa, Kecamatan, Kabupaten, Provinsi */}
+              <div className="space-y-2 rounded-xl border border-white/10 bg-[#0B0C0E]/70 p-3">
+                <p className="text-[11px] font-medium text-zinc-400">
+                  Rincian Wilayah (Otomatis & Bisa Diedit)
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { key: 'kampung', label: 'Kampung / Dusun / Jalan', span: true },
+                      { key: 'desa', label: 'Desa / Kelurahan', span: false },
+                      { key: 'kecamatan', label: 'Kecamatan', span: false },
+                      { key: 'kabupaten', label: 'Kabupaten / Kota', span: false },
+                      { key: 'provinsi', label: 'Provinsi', span: false },
+                      { key: 'kodePos', label: 'Kode Pos', span: true },
+                    ] as Array<{ key: keyof AddressParts; label: string; span: boolean }>
+                  ).map((field) => {
+                    const currentParts: AddressParts = gps.addressParts ?? {
+                      kampung: '',
+                      desa: '',
+                      kecamatan: '',
+                      kabupaten: '',
+                      provinsi: '',
+                      kodePos: '',
+                    };
+                    return (
+                      <div key={field.key} className={field.span ? 'col-span-2' : ''}>
+                        <label className="mb-1 block text-[11px] text-zinc-400">
+                          {field.label}
+                        </label>
+                        <input
+                          type="text"
+                          value={currentParts[field.key]}
+                          onChange={(e) => {
+                            const updatedParts: AddressParts = {
+                              ...currentParts,
+                              [field.key]: e.target.value,
+                            };
+                            onUpdateGpsData({
+                              addressParts: updatedParts,
+                              address: formatAddressFromParts(updatedParts),
+                            });
+                          }}
+                          placeholder={field.label}
+                          className="w-full rounded-lg border border-white/10 bg-[#0B0C0E] px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
