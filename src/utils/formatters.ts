@@ -175,8 +175,150 @@ export function formatCompassHeading(heading: number | null): string {
   return `${Math.round(heading)}° ${dirs[idx]}`;
 }
 
+const SUB_VILLAGE_PATTERN =
+  /^(?:dusun|dsn\.?|kampung|kp\.?|dukuh|dk\.?|rw\.?|rt\.?|lingkungan|lingk\.?|banjar|br\.?|jorong|korong|komplek|perum|perumahan)(?=\s|$)/i;
+const DESA_PREFIX_PATTERN =
+  /^(?:desa\/kel\.?|desa|kel\.|kelurahan|gampong|nagari|pekon|tiyuh)(?=\s|$)/i;
+const KEC_PREFIX_PATTERN =
+  /^(?:kec\.|kecamatan|distrik|kapanewon|kemantren)(?=\s|$)/i;
+const KAB_PREFIX_PATTERN = /^(?:kab\.|kabupaten|kota)(?=\s|$)/i;
+
+const KOTA_INDONESIA_SET = new Set([
+  'banda aceh',
+  'sabang',
+  'lhokseumawe',
+  'langsa',
+  'subulussalam',
+  'medan',
+  'pematangsiantar',
+  'sibolga',
+  'tanjungbalai',
+  'binjai',
+  'tebing tinggi',
+  'padangsidimpuan',
+  'gunungsitoli',
+  'padang',
+  'solok',
+  'sawahlunto',
+  'padang panjang',
+  'bukittinggi',
+  'payakumbuh',
+  'pariaman',
+  'pekanbaru',
+  'dumai',
+  'jambi',
+  'sungai penuh',
+  'palembang',
+  'pagar alam',
+  'lubuklinggau',
+  'prabumulih',
+  'bengkulu',
+  'bandar lampung',
+  'metro',
+  'pangkalpinang',
+  'batam',
+  'tanjungpinang',
+  'jakarta pusat',
+  'jakarta utara',
+  'jakarta barat',
+  'jakarta selatan',
+  'jakarta timur',
+  'bandung',
+  'bekasi',
+  'bogor',
+  'cimahi',
+  'cirebon',
+  'depok',
+  'sukabumi',
+  'tasikmalaya',
+  'banjar',
+  'semarang',
+  'salatiga',
+  'surakarta',
+  'solo',
+  'tegal',
+  'magelang',
+  'pekalongan',
+  'yogyakarta',
+  'surabaya',
+  'malang',
+  'kediri',
+  'blitar',
+  'probolinggo',
+  'pasuruan',
+  'mojokerto',
+  'madiun',
+  'batu',
+  'serang',
+  'cilegon',
+  'tangerang',
+  'tangerang selatan',
+  'denpasar',
+  'mataram',
+  'bima',
+  'kupang',
+  'pontianak',
+  'singkawang',
+  'palangka raya',
+  'banjarmasin',
+  'banjarbaru',
+  'balikpapan',
+  'samarinda',
+  'bontang',
+  'tarakan',
+  'manado',
+  'bitung',
+  'tomohon',
+  'kotamobagu',
+  'palu',
+  'makassar',
+  'parepare',
+  'palopo',
+  'kendari',
+  'baubau',
+  'gorontalo',
+  'ambon',
+  'tual',
+  'ternate',
+  'tidore kepulauan',
+  'jayapura',
+  'sorong',
+]);
+
+const ISLAND_NAMES_TO_IGNORE = new Set([
+  'jawa',
+  'java',
+  'sumatra',
+  'sumatera',
+  'kalimantan',
+  'sulawesi',
+  'papua',
+  'nusa tenggara',
+  'maluku',
+]);
+
+function normalizeText(value?: string): string {
+  return (value ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function stripAdminPrefix(value: string): string {
+  return normalizeText(value)
+    .replace(DESA_PREFIX_PATTERN, '')
+    .replace(KEC_PREFIX_PATTERN, '')
+    .replace(KAB_PREFIX_PATTERN, '')
+    .replace(/^(administrasi)\s+/i, '')
+    .trim()
+    .toLowerCase();
+}
+
+function sameAdminPlace(a?: string, b?: string): boolean {
+  const ca = stripAdminPrefix(a ?? '');
+  const cb = stripAdminPrefix(b ?? '');
+  return Boolean(ca && cb && ca === cb);
+}
+
 function ensurePrefix(value: string, pattern: RegExp, prefix: string): string {
-  const trimmed = value.trim();
+  const trimmed = normalizeText(value);
   if (!trimmed) return '';
   return pattern.test(trimmed) ? trimmed : `${prefix} ${trimmed}`;
 }
@@ -203,6 +345,383 @@ export function formatAddressFromParts(parts: AddressParts): string {
   return segments.join(', ');
 }
 
+type NominatimResponse = {
+  name?: string;
+  display_name?: string;
+  address?: Record<string, string>;
+};
+
+type BigDataCloudResponse = {
+  locality?: string;
+  city?: string;
+  principalSubdivision?: string;
+  countryName?: string;
+  postcode?: string;
+  localityInfo?: {
+    administrative?: Array<{
+      name?: string;
+      adminLevel?: number;
+      order?: number;
+    }>;
+  };
+};
+
+export function parseIndonesianAddress(
+  nom18: NominatimResponse | null,
+  nom15: NominatimResponse | null,
+  bdc: BigDataCloudResponse | null,
+  latitude: number,
+  longitude: number
+): {
+  locationName: string;
+  address: string;
+  addressParts: AddressParts;
+} {
+  const addr = nom18?.address ?? {};
+  const addr15 = nom15?.address ?? {};
+  const adminList = bdc?.localityInfo?.administrative ?? [];
+  const findAdmin = (level: number) =>
+    normalizeText(adminList.find((item) => item.adminLevel === level)?.name);
+
+  // Collect all address values that carry an explicit Indonesian administrative prefix
+  const allGeoValues = [
+    addr.village,
+    addr15.village,
+    addr.suburb,
+    addr15.suburb,
+    addr.city_district,
+    addr15.city_district,
+    addr.subdistrict,
+    addr15.subdistrict,
+    addr.district,
+    addr15.district,
+    addr.municipality,
+    addr15.municipality,
+    addr.town,
+    addr15.town,
+    addr.county,
+    addr15.county,
+    addr.city,
+    addr15.city,
+    addr.region,
+    addr15.region,
+  ]
+    .map(normalizeText)
+    .filter(Boolean);
+
+  const explicitKecFromPrefix =
+    allGeoValues.find((v) => KEC_PREFIX_PATTERN.test(v)) ?? '';
+  const explicitDesaFromPrefix =
+    allGeoValues.find((v) => DESA_PREFIX_PATTERN.test(v)) ?? '';
+
+  // 1. Provinsi
+  const bdcSubdivision = normalizeText(bdc?.principalSubdivision);
+  const rawProvinsi =
+    normalizeText(addr.state) ||
+    normalizeText(addr15.state) ||
+    findAdmin(4) ||
+    (bdcSubdivision && !ISLAND_NAMES_TO_IGNORE.has(bdcSubdivision.toLowerCase())
+      ? bdcSubdivision
+      : '');
+  const iso4 = addr['ISO3166-2-lvl4'] || addr15['ISO3166-2-lvl4'];
+  const provinsiRaw =
+    iso4 === 'ID-JK' && rawProvinsi.toLowerCase() === 'jakarta'
+      ? 'DKI Jakarta'
+      : rawProvinsi;
+
+  // 2. Kabupaten / Kota (ignore fields mis-tagged with Kec. / Desa / Sub-village prefix)
+  const isCleanKabCandidate = (val?: string) => {
+    const v = normalizeText(val);
+    if (!v) return false;
+    if (
+      KEC_PREFIX_PATTERN.test(v) ||
+      DESA_PREFIX_PATTERN.test(v) ||
+      SUB_VILLAGE_PATTERN.test(v)
+    ) {
+      return false;
+    }
+    return true;
+  };
+
+  const countyCandidates = [
+    addr.county,
+    addr15.county,
+    addr.regency,
+    addr15.regency,
+    !addr.city && !sameAdminPlace(addr.region, provinsiRaw) ? addr.region : '',
+    !addr15.city && !sameAdminPlace(addr15.region, provinsiRaw)
+      ? addr15.region
+      : '',
+  ]
+    .map(normalizeText)
+    .filter(isCleanKabCandidate);
+
+  const cityCandidates = [addr.city, addr15.city]
+    .map(normalizeText)
+    .filter(isCleanKabCandidate);
+
+  const admin5 = isCleanKabCandidate(findAdmin(5)) ? findAdmin(5) : '';
+
+  let kabupatenFormatted = '';
+  if (countyCandidates.length > 0) {
+    // When OSM explicitly has `county` (Kabupaten), do not let overlapping `city` (e.g. Lembang -> Kota Bandung) override it
+    const chosenCounty = countyCandidates[0];
+    kabupatenFormatted = ensurePrefix(chosenCounty, KAB_PREFIX_PATTERN, 'Kab.');
+  } else {
+    const kotaPrefixed = cityCandidates.find((c) => /^kota\b/i.test(c));
+    const chosenCity = kotaPrefixed || cityCandidates[0] || admin5;
+    if (chosenCity) {
+      if (KAB_PREFIX_PATTERN.test(chosenCity)) {
+        kabupatenFormatted = chosenCity;
+      } else if (KOTA_INDONESIA_SET.has(chosenCity.toLowerCase())) {
+        kabupatenFormatted = `Kota ${chosenCity}`;
+      } else {
+        kabupatenFormatted = `Kab. ${chosenCity}`;
+      }
+    }
+  }
+
+  // 3. Identify clean Desa & Kecamatan candidates
+  const isKabOrActualKota = (v: string) => {
+    if (/^(?:kab\.|kabupaten)(?=\s|$)/i.test(v)) return true;
+    if (/^kota(?=\s|$)/i.test(v)) {
+      const stripped = v.replace(/^kota\s+/i, '').trim().toLowerCase();
+      return (
+        sameAdminPlace(v, kabupatenFormatted) ||
+        KOTA_INDONESIA_SET.has(stripped)
+      );
+    }
+    return false;
+  };
+
+  const isCleanVillage = (val?: string) => {
+    const v = normalizeText(val);
+    if (!v) return false;
+    if (
+      SUB_VILLAGE_PATTERN.test(v) ||
+      KEC_PREFIX_PATTERN.test(v) ||
+      isKabOrActualKota(v)
+    ) {
+      return false;
+    }
+    return true;
+  };
+
+  const osmVillage =
+    [addr.village, addr15.village].find(isCleanVillage) ?? '';
+  const bdcAdmin7 = isCleanVillage(findAdmin(7)) ? findAdmin(7) : '';
+  const osmSuburbAsDesa =
+    [addr.suburb, addr15.suburb].find((v) => isCleanVillage(v)) ?? '';
+  const bdcLocality = normalizeText(bdc?.locality);
+  const bdcAdmin6 = normalizeText(findAdmin(6));
+
+  const townCandidate =
+    [addr.town, addr15.town].find((v) => isCleanVillage(v)) ?? '';
+
+  // Note: in OSM, when `village` (e.g. Kota Kulon) AND `suburb` (e.g. Garut Kota) both exist
+  // and `suburb` matches BigDataCloud's locality/kecamatan, `suburb` is actually the Kecamatan!
+  const suburbIsActuallyKecamatan =
+    Boolean(osmVillage) &&
+    Boolean(osmSuburbAsDesa) &&
+    !sameAdminPlace(osmVillage, osmSuburbAsDesa) &&
+    !DESA_PREFIX_PATTERN.test(osmSuburbAsDesa) &&
+    (sameAdminPlace(osmSuburbAsDesa, bdcLocality) ||
+      sameAdminPlace(osmSuburbAsDesa, bdcAdmin6));
+
+  const isValidKecCandidate = (val?: string, allowSameAsKab = false) => {
+    const v = normalizeText(val);
+    if (!v) return false;
+    if (
+      SUB_VILLAGE_PATTERN.test(v) ||
+      DESA_PREFIX_PATTERN.test(v) ||
+      isKabOrActualKota(v)
+    ) {
+      return false;
+    }
+    if (!allowSameAsKab && sameAdminPlace(v, kabupatenFormatted)) return false;
+    return true;
+  };
+
+  // Explicit subdistrict fields (admin_level=6 / city_district / municipality / town)
+  // can legitimately share a name with the Kabupaten (e.g. Kec. Sleman in Kab. Sleman, Kec. Garut, Kec. Sidoarjo).
+  const kecCandidates = [
+    explicitKecFromPrefix,
+    addr.city_district,
+    addr15.city_district,
+    addr.subdistrict,
+    addr15.subdistrict,
+    addr.municipality,
+    addr15.municipality,
+    bdcAdmin6,
+    addr.district,
+    addr15.district,
+    suburbIsActuallyKecamatan ? osmSuburbAsDesa : '',
+    townCandidate,
+  ]
+    .map(normalizeText)
+    .filter((v) => isValidKecCandidate(v, true));
+
+  let kecamatanRaw = kecCandidates[0] ?? '';
+
+  // BigDataCloud `locality` drops to Kecamatan (adminLevel 6) when Desa isn't mapped in BDC (e.g. Cikole in Sukabumi, Purwokerto Timur)
+  if (!kecamatanRaw && isValidKecCandidate(bdcLocality, false)) {
+    const bdcMatchesExplicitDesa =
+      (osmVillage && sameAdminPlace(bdcLocality, osmVillage)) ||
+      (explicitDesaFromPrefix &&
+        sameAdminPlace(bdcLocality, explicitDesaFromPrefix));
+    if (!bdcMatchesExplicitDesa) {
+      kecamatanRaw = bdcLocality;
+    }
+  }
+
+  // Fallback for Kabupaten if still empty (using bdc.city when it differs from Kecamatan)
+  if (!kabupatenFormatted && isCleanKabCandidate(bdc?.city)) {
+    const bdcCity = normalizeText(bdc?.city);
+    if (
+      bdcCity &&
+      !sameAdminPlace(bdcCity, kecamatanRaw) &&
+      !sameAdminPlace(bdcCity, osmVillage)
+    ) {
+      kabupatenFormatted = KOTA_INDONESIA_SET.has(bdcCity.toLowerCase())
+        ? `Kota ${bdcCity}`
+        : `Kab. ${bdcCity}`;
+    }
+  }
+
+  // 4. Desa / Kelurahan
+  const desaCandidates = [
+    explicitDesaFromPrefix,
+    osmVillage,
+    bdcAdmin7,
+    !suburbIsActuallyKecamatan ? osmSuburbAsDesa : '',
+    addr.residential,
+    addr15.residential,
+  ]
+    .map(normalizeText)
+    .filter((v) => {
+      if (!isCleanVillage(v)) return false;
+      // Avoid repeating Kabupaten as Desa
+      if (sameAdminPlace(v, kabupatenFormatted)) return false;
+      // Note: Gambir (Jakarta) & Ubud (Bali) share the same name between Desa & Kecamatan,
+      // so allow equality with Kecamatan when coming from explicit OSM village/suburb/admin7!
+      return true;
+    });
+
+  let desaRaw = desaCandidates[0] ?? '';
+
+  // Only fall back to bdc.locality for Desa if it wasn't already used as Kecamatan or Kabupaten
+  if (
+    !desaRaw &&
+    isCleanVillage(bdcLocality) &&
+    !sameAdminPlace(bdcLocality, kecamatanRaw) &&
+    !sameAdminPlace(bdcLocality, kabupatenFormatted)
+  ) {
+    desaRaw = bdcLocality;
+  }
+
+  const isKota = /^kota\b/i.test(kabupatenFormatted);
+  const desaFormatted = desaRaw
+    ? ensurePrefix(desaRaw, DESA_PREFIX_PATTERN, isKota ? 'Kel.' : 'Desa/Kel.')
+    : '';
+
+  const kecamatanFormatted = kecamatanRaw
+    ? ensurePrefix(kecamatanRaw, KEC_PREFIX_PATTERN, 'Kec.')
+    : '';
+
+  // 5. Kampung / Dusun / RW / Jalan
+  const streetWithNumber = [normalizeText(addr.road), normalizeText(addr.house_number)]
+    .filter(Boolean)
+    .join(' No. ')
+    .trim();
+
+  const subVillageFromSuburb =
+    [addr.suburb, addr15.suburb].find((v) =>
+      SUB_VILLAGE_PATTERN.test(normalizeText(v))
+    ) ?? '';
+
+  const kampungCandidates = [
+    subVillageFromSuburb,
+    addr.hamlet,
+    addr15.hamlet,
+    addr.isolated_dwelling,
+    addr15.isolated_dwelling,
+    addr.neighbourhood,
+    addr15.neighbourhood,
+    addr.city_block,
+    addr15.city_block,
+    addr.quarter,
+    addr15.quarter,
+    addr.allotments,
+    addr15.allotments,
+    findAdmin(8),
+    findAdmin(9),
+  ]
+    .map(normalizeText)
+    .filter(
+      (v) =>
+        Boolean(v) &&
+        v.toLowerCase() !== desaRaw.toLowerCase() &&
+        v.toLowerCase() !== kecamatanRaw.toLowerCase() &&
+        !sameAdminPlace(v, desaFormatted) &&
+        !sameAdminPlace(v, kecamatanFormatted) &&
+        !sameAdminPlace(v, kabupatenFormatted)
+    );
+
+  const kampungRaw = kampungCandidates[0] ?? '';
+  const roadFallback =
+    streetWithNumber ||
+    normalizeText(addr.pedestrian) ||
+    normalizeText(addr.footway);
+
+  const kampungCombined =
+    roadFallback &&
+    kampungRaw &&
+    !roadFallback.toLowerCase().includes(kampungRaw.toLowerCase()) &&
+    !kampungRaw.toLowerCase().includes(roadFallback.toLowerCase())
+      ? `${kampungRaw}, ${roadFallback}`
+      : kampungRaw || roadFallback;
+
+  const kodePosRaw =
+    normalizeText(addr.postcode) ||
+    normalizeText(addr15.postcode) ||
+    normalizeText(bdc?.postcode);
+
+  const addressParts: AddressParts = {
+    kampung: kampungCombined,
+    desa: desaFormatted,
+    kecamatan: kecamatanFormatted,
+    kabupaten: kabupatenFormatted,
+    provinsi: provinsiRaw,
+    kodePos: kodePosRaw,
+  };
+
+  const primary =
+    normalizeText(nom18?.name) ||
+    normalizeText(addr.amenity) ||
+    normalizeText(addr.building) ||
+    normalizeText(addr.tourism) ||
+    normalizeText(addr.shop) ||
+    normalizeText(addr.office) ||
+    kampungRaw ||
+    roadFallback ||
+    desaRaw ||
+    kecamatanRaw ||
+    kabupatenFormatted ||
+    'Lokasi Terdeteksi';
+
+  const composed = formatAddressFromParts(addressParts);
+  const address =
+    composed ||
+    normalizeText(nom18?.display_name) ||
+    `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+
+  return {
+    locationName: primary,
+    address,
+    addressParts,
+  };
+}
+
 export async function reverseGeocode(
   latitude: number,
   longitude: number
@@ -212,164 +731,60 @@ export async function reverseGeocode(
   addressParts: AddressParts;
 } | null> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 8000);
+  const timeout = window.setTimeout(() => controller.abort(), 9000);
 
-  const fetchNominatim = async () => {
+  const fetchNominatim = async (zoom: number): Promise<NominatimResponse | null> => {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
       latitude.toFixed(6)
-    )}&lon=${encodeURIComponent(longitude.toFixed(6))}&zoom=18&addressdetails=1&accept-language=id`;
+    )}&lon=${encodeURIComponent(
+      longitude.toFixed(6)
+    )}&zoom=${zoom}&addressdetails=1&accept-language=id`;
     const res = await fetch(url, {
       signal: controller.signal,
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) return null;
-    return (await res.json()) as {
-      name?: string;
-      display_name?: string;
-      address?: Record<string, string>;
-    };
+    return (await res.json()) as NominatimResponse;
   };
 
-  const fetchBigDataCloud = async () => {
+  const fetchBigDataCloud = async (): Promise<BigDataCloudResponse | null> => {
     const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
       latitude.toFixed(6)
-    )}&longitude=${encodeURIComponent(longitude.toFixed(6))}&localityLanguage=id`;
+    )}&longitude=${encodeURIComponent(
+      longitude.toFixed(6)
+    )}&localityLanguage=id`;
     const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) return null;
-    return (await res.json()) as {
-      locality?: string;
-      city?: string;
-      principalSubdivision?: string;
-      countryName?: string;
-      postcode?: string;
-      localityInfo?: {
-        administrative?: Array<{
-          name?: string;
-          adminLevel?: number;
-          order?: number;
-        }>;
-      };
-    };
+    return (await res.json()) as BigDataCloudResponse;
   };
 
   try {
-    const [nomRes, bdcRes] = await Promise.allSettled([
-      fetchNominatim(),
+    const [nom18Res, bdcRes] = await Promise.allSettled([
+      fetchNominatim(18),
       fetchBigDataCloud(),
     ]);
 
-    const nom = nomRes.status === 'fulfilled' ? nomRes.value : null;
+    const nom18 = nom18Res.status === 'fulfilled' ? nom18Res.value : null;
     const bdc = bdcRes.status === 'fulfilled' ? bdcRes.value : null;
 
-    if (!nom && !bdc) return null;
+    if (!nom18 && !bdc) return null;
 
-    const addr = nom?.address ?? {};
-    const adminList = bdc?.localityInfo?.administrative ?? [];
-    const findAdmin = (level: number) =>
-      adminList.find((item) => item.adminLevel === level)?.name?.trim() || '';
+    const initial = parseIndonesianAddress(nom18, null, bdc, latitude, longitude);
 
-    const streetWithNumber = [addr.road, addr.house_number]
-      .filter(Boolean)
-      .join(' No. ')
-      .trim();
+    // If Desa or Kecamatan is still empty (common in rural OSM when zoom=18 snaps to a road or town),
+    // do a single conditional zoom=15 lookup to pick up surrounding village/subdistrict polygons.
+    if (!initial.addressParts.desa || !initial.addressParts.kecamatan) {
+      try {
+        const nom15 = await fetchNominatim(15);
+        if (nom15) {
+          return parseIndonesianAddress(nom18, nom15, bdc, latitude, longitude);
+        }
+      } catch {
+        // Keep initial parsed address if zoom=15 fallback fails
+      }
+    }
 
-    const kampungRaw =
-      addr.hamlet ||
-      addr.isolated_dwelling ||
-      addr.neighbourhood ||
-      addr.quarter ||
-      addr.allotments ||
-      findAdmin(8) ||
-      findAdmin(9) ||
-      streetWithNumber ||
-      addr.pedestrian ||
-      addr.footway ||
-      '';
-
-    // Combine street + kampung if both exist and differ
-    const kampungCombined =
-      streetWithNumber &&
-      kampungRaw &&
-      streetWithNumber.toLowerCase() !== kampungRaw.toLowerCase()
-        ? `${kampungRaw}, ${streetWithNumber}`
-        : kampungRaw || streetWithNumber;
-
-    const desaRaw =
-      addr.village ||
-      addr.suburb ||
-      addr.residential ||
-      findAdmin(7) ||
-      bdc?.locality ||
-      '';
-
-    // In OSM Indonesia, `municipality` is often Kecamatan when `county` (Kabupaten) is also present
-    const kecamatanRaw =
-      addr.city_district ||
-      addr.subdistrict ||
-      addr.district ||
-      (addr.county ? addr.municipality : '') ||
-      findAdmin(6) ||
-      '';
-
-    const kabupatenRaw =
-      findAdmin(5) ||
-      addr.city ||
-      addr.town ||
-      addr.county ||
-      addr.regency ||
-      (!addr.county ? addr.municipality : '') ||
-      bdc?.city ||
-      '';
-
-    const provinsiRaw =
-      findAdmin(4) ||
-      addr.state ||
-      addr.region ||
-      bdc?.principalSubdivision ||
-      '';
-
-    const kodePosRaw = addr.postcode || bdc?.postcode || '';
-
-    const addressParts: AddressParts = {
-      kampung: kampungCombined,
-      desa: desaRaw
-        ? ensurePrefix(desaRaw, /^(desa|kel\.|kelurahan|gampong|nagari)\b/i, 'Desa/Kel.')
-        : '',
-      kecamatan: kecamatanRaw
-        ? ensurePrefix(kecamatanRaw, /^(kec\.|kecamatan|distrik)\b/i, 'Kec.')
-        : '',
-      kabupaten: kabupatenRaw
-        ? ensurePrefix(kabupatenRaw, /^(kab\.|kabupaten|kota)\b/i, 'Kab.')
-        : '',
-      provinsi: provinsiRaw,
-      kodePos: kodePosRaw,
-    };
-
-    const primary =
-      nom?.name ||
-      addr.amenity ||
-      addr.building ||
-      addr.tourism ||
-      addr.shop ||
-      addr.office ||
-      kampungRaw ||
-      streetWithNumber ||
-      desaRaw ||
-      kecamatanRaw ||
-      kabupatenRaw ||
-      'Lokasi Terdeteksi';
-
-    const composed = formatAddressFromParts(addressParts);
-    const address =
-      composed ||
-      nom?.display_name ||
-      `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
-
-    return {
-      locationName: primary,
-      address,
-      addressParts,
-    };
+    return initial;
   } catch {
     return null;
   } finally {
