@@ -62,13 +62,18 @@ export interface WatermarkConfig {
   showDateTime: boolean;
   showAltitude: boolean;
   showCompassBadge: boolean;
+  showActivityNote?: boolean;
+  activityNote?: string;
   customNote: string;
 }
 
-export type AspectRatio = '16:9' | '4:3' | '1:1' | '3:4';
+export type AspectRatio = '16:9' | '4:3' | '1:1' | '3:4' | 'auto';
+
+export type PhotoOrientation = 'landscape' | 'auto' | 'portrait';
 
 export interface CameraSettings {
   aspectRatio: AspectRatio;
+  orientation: PhotoOrientation;
   showGrid: boolean;
   timerSeconds: 0 | 3 | 5;
   mirrorFront: boolean;

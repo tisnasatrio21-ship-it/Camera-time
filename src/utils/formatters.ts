@@ -1,5 +1,6 @@
 import {
   AddressParts,
+  CameraSettings,
   CoordFormat,
   DateFormatPreset,
   DateTimeConfig,
@@ -873,3 +874,72 @@ export const LOCATION_PRESETS: Array<{
     },
   },
 ];
+
+export function resolveTargetAspectRatio(
+  settings: CameraSettings,
+  viewportWidth: number,
+  viewportHeight: number
+): number {
+  const safeVpRatio =
+    viewportWidth > 0 && viewportHeight > 0
+      ? viewportWidth / viewportHeight
+      : 16 / 9;
+
+  if (settings.aspectRatio === '1:1') {
+    return 1;
+  }
+
+  let baseRatio: number;
+  switch (settings.aspectRatio) {
+    case '16:9':
+      baseRatio = 16 / 9;
+      break;
+    case '4:3':
+      baseRatio = 4 / 3;
+      break;
+    case '3:4':
+      baseRatio = 3 / 4;
+      break;
+    case 'auto':
+    default:
+      baseRatio = safeVpRatio;
+      break;
+  }
+
+  if (settings.orientation === 'landscape') {
+    return baseRatio >= 1 ? baseRatio : 1 / baseRatio;
+  }
+  if (settings.orientation === 'portrait') {
+    return baseRatio <= 1 ? baseRatio : 1 / baseRatio;
+  }
+  if (settings.aspectRatio === '16:9' || settings.aspectRatio === '4:3') {
+    return safeVpRatio < 1 ? 1 / baseRatio : baseRatio;
+  }
+  return baseRatio;
+}
+
+export function getCameraRatioBadgeLabel(
+  settings: CameraSettings,
+  isViewportLandscape: boolean
+): string {
+  const effectiveLandscape =
+    settings.orientation === 'landscape'
+      ? true
+      : settings.orientation === 'portrait'
+        ? false
+        : isViewportLandscape;
+
+  if (settings.aspectRatio === '1:1') {
+    return '1:1';
+  }
+  if (settings.aspectRatio === 'auto') {
+    return effectiveLandscape ? 'Layar L' : 'Layar P';
+  }
+  if (settings.aspectRatio === '3:4') {
+    return effectiveLandscape ? '4:3 L' : '3:4 P';
+  }
+  if (settings.aspectRatio === '4:3') {
+    return effectiveLandscape ? '4:3 L' : '3:4 P';
+  }
+  return effectiveLandscape ? '16:9 L' : '9:16 P';
+}

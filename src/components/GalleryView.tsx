@@ -103,6 +103,12 @@ export const GalleryView: React.FC<GalleryViewProps> = ({
                     {photo.gps.locationName || 'Lokasi Lapangan'}
                   </h3>
 
+                  {photo.watermarkConfig.activityNote?.trim() && (
+                    <p className="mt-0.5 line-clamp-1 text-xs font-medium text-amber-300">
+                      Kegiatan: {photo.watermarkConfig.activityNote.trim()}
+                    </p>
+                  )}
+
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-400">
                     <span className="font-mono tabular-nums">
                       {photo.displayDateText}

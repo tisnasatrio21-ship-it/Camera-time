@@ -1,19 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CalendarClock,
   Compass,
   MapPin,
   RefreshCw,
+  RotateCcw,
+  Sliders,
   Stamp,
 } from 'lucide-react';
 import {
   AddressParts,
+  AspectRatio,
+  CameraSettings,
   CoordFormat,
   DateFormatPreset,
   DateTimeConfig,
   GpsData,
   GpsMode,
   GpsStatus,
+  PhotoOrientation,
   TimezoneLabel,
   WatermarkConfig,
   WatermarkPosition,
@@ -29,6 +34,8 @@ import {
   LOCATION_PRESETS,
 } from '../utils/formatters';
 
+export type InspectorTab = 'gps' | 'datetime' | 'watermark' | 'general';
+
 interface ControlPanelProps {
   gpsMode: GpsMode;
   gpsStatus: GpsStatus;
@@ -38,7 +45,9 @@ interface ControlPanelProps {
   coordFormat: CoordFormat;
   dateTimeConfig: DateTimeConfig;
   watermarkConfig: WatermarkConfig;
+  cameraSettings: CameraSettings;
   liveNow: Date;
+  initialTab?: InspectorTab;
   onChangeGpsMode: (mode: GpsMode) => void;
   onRefreshGps: () => void;
   onUpdateGpsData: (patch: Partial<GpsData>) => void;
@@ -46,9 +55,9 @@ interface ControlPanelProps {
   onLookupAddressFromCoords: (lat: number, lng: number) => void;
   onUpdateDateTimeConfig: (patch: Partial<DateTimeConfig>) => void;
   onUpdateWatermarkConfig: (patch: Partial<WatermarkConfig>) => void;
+  onUpdateCameraSettings: (patch: Partial<CameraSettings>) => void;
+  onResetDefaults?: () => void;
 }
-
-type InspectorTab = 'gps' | 'datetime' | 'watermark';
 
 export const ControlPanel: React.FC<ControlPanelProps> = ({
   gpsMode,
@@ -59,7 +68,9 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   coordFormat,
   dateTimeConfig,
   watermarkConfig,
+  cameraSettings,
   liveNow,
+  initialTab = 'gps',
   onChangeGpsMode,
   onRefreshGps,
   onUpdateGpsData,
@@ -67,8 +78,14 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   onLookupAddressFromCoords,
   onUpdateDateTimeConfig,
   onUpdateWatermarkConfig,
+  onUpdateCameraSettings,
+  onResetDefaults,
 }) => {
-  const [activeTab, setActiveTab] = useState<InspectorTab>('gps');
+  const [activeTab, setActiveTab] = useState<InspectorTab>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const formattedDatePreview = formatDisplayDateTime(dateTimeConfig, liveNow);
 
@@ -103,24 +120,24 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   return (
     <aside className="flex flex-col rounded-2xl border border-white/10 bg-[#14161A]">
       {/* Tab Navigation */}
-      <div className="grid grid-cols-3 gap-1 border-b border-white/10 p-2">
+      <div className="grid grid-cols-4 gap-1 border-b border-white/10 p-2">
         <button
           type="button"
           onClick={() => setActiveTab('gps')}
-          className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+          className={`flex min-h-[42px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-medium whitespace-nowrap transition-colors sm:text-xs ${
             activeTab === 'gps'
               ? 'bg-amber-500 text-zinc-950 font-semibold'
               : 'text-zinc-400 hover:bg-white/5 hover:text-white'
           }`}
         >
           <MapPin className="h-3.5 w-3.5 shrink-0" />
-          <span>Lokasi GPS</span>
+          <span>Lokasi</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('datetime')}
-          className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+          className={`flex min-h-[42px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-medium whitespace-nowrap transition-colors sm:text-xs ${
             activeTab === 'datetime'
               ? 'bg-amber-500 text-zinc-950 font-semibold'
               : 'text-zinc-400 hover:bg-white/5 hover:text-white'
@@ -133,14 +150,27 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         <button
           type="button"
           onClick={() => setActiveTab('watermark')}
-          className={`flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+          className={`flex min-h-[42px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-medium whitespace-nowrap transition-colors sm:text-xs ${
             activeTab === 'watermark'
               ? 'bg-amber-500 text-zinc-950 font-semibold'
               : 'text-zinc-400 hover:bg-white/5 hover:text-white'
           }`}
         >
           <Stamp className="h-3.5 w-3.5 shrink-0" />
-          <span>Watermark</span>
+          <span>Cap</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('general')}
+          className={`flex min-h-[42px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-medium whitespace-nowrap transition-colors sm:text-xs ${
+            activeTab === 'general'
+              ? 'bg-amber-500 text-zinc-950 font-semibold'
+              : 'text-zinc-400 hover:bg-white/5 hover:text-white'
+          }`}
+        >
+          <Sliders className="h-3.5 w-3.5 shrink-0" />
+          <span>Umum</span>
         </button>
       </div>
 
@@ -257,6 +287,29 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   }
                   placeholder="Contoh: Lokasi Survei Utara"
                   className="w-full rounded-xl border border-white/10 bg-[#0B0C0E] px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="activity-note-gps"
+                  className="mb-1.5 block text-xs font-medium text-zinc-300"
+                >
+                  Keterangan Kegiatan
+                </label>
+                <textarea
+                  id="activity-note-gps"
+                  rows={2}
+                  maxLength={140}
+                  value={watermarkConfig.activityNote ?? ''}
+                  onChange={(e) =>
+                    onUpdateWatermarkConfig({
+                      activityNote: e.target.value,
+                      showActivityNote: true,
+                    })
+                  }
+                  placeholder="Contoh: Survei lapangan / Pemasangan titik koordinat tahap 1"
+                  className="w-full resize-none rounded-xl border border-white/10 bg-[#0B0C0E] px-3 py-2 text-xs leading-relaxed text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
                 />
               </div>
 
@@ -740,6 +793,30 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 </div>
               </div>
 
+              {/* Keterangan Kegiatan */}
+              <div>
+                <label
+                  htmlFor="activity-note-wm"
+                  className="mb-1.5 block text-xs font-medium text-zinc-300"
+                >
+                  Keterangan Kegiatan
+                </label>
+                <textarea
+                  id="activity-note-wm"
+                  rows={2}
+                  maxLength={140}
+                  value={watermarkConfig.activityNote ?? ''}
+                  onChange={(e) =>
+                    onUpdateWatermarkConfig({
+                      activityNote: e.target.value,
+                      showActivityNote: true,
+                    })
+                  }
+                  placeholder="Contoh: Survei lapangan / Pemeriksaan proyek"
+                  className="w-full resize-none rounded-xl border border-white/10 bg-[#0B0C0E] px-3 py-2 text-xs leading-relaxed text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
               {/* Custom Note */}
               <div>
                 <label
@@ -768,6 +845,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 </p>
                 {(
                   [
+                    { key: 'showActivityNote', label: 'Keterangan Kegiatan' },
                     { key: 'showCoordinates', label: 'Koordinat GPS (Lat / Lng)' },
                     { key: 'showAddress', label: 'Alamat Lokasi Otomatis' },
                     { key: 'showDateTime', label: 'Tanggal & Waktu' },
@@ -776,6 +854,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   ] as Array<{
                     key: keyof Pick<
                       WatermarkConfig,
+                      | 'showActivityNote'
                       | 'showCoordinates'
                       | 'showAddress'
                       | 'showDateTime'
@@ -792,7 +871,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     <span className="text-xs text-zinc-200">{field.label}</span>
                     <input
                       type="checkbox"
-                      checked={watermarkConfig[field.key]}
+                      checked={
+                        field.key === 'showActivityNote'
+                          ? watermarkConfig.showActivityNote !== false
+                          : Boolean(watermarkConfig[field.key])
+                      }
                       onChange={(e) =>
                         onUpdateWatermarkConfig({ [field.key]: e.target.checked })
                       }
@@ -857,6 +940,150 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 </div>
               </div>
             </div>
+          </div>
+        )}
+
+        {activeTab === 'general' && (
+          <div className="space-y-5">
+            {/* Orientation Mode (Landscape Default) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-medium text-zinc-300">
+                  Orientasi Ukuran Foto
+                </label>
+                <span className="text-[11px] text-amber-400">
+                  Default: Landscape
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'landscape', label: 'Landscape' },
+                    { id: 'auto', label: 'Otomatis' },
+                    { id: 'portrait', label: 'Portrait' },
+                  ] as Array<{ id: PhotoOrientation; label: string }>
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateCameraSettings({ orientation: item.id })
+                    }
+                    className={`min-h-[40px] rounded-xl border px-2 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                      cameraSettings.orientation === item.id
+                        ? 'border-amber-500 bg-amber-500/15 text-amber-200'
+                        : 'border-white/10 bg-[#0B0C0E] text-zinc-300 hover:border-white/25'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] leading-relaxed text-zinc-400">
+                Mode Landscape memastikan hasil foto & watermark selalu mendatar (lebar) meskipun ponsel dalam posisi tegak.
+              </p>
+            </div>
+
+            {/* Aspect Ratio / Output Size */}
+            <div className="space-y-2 border-t border-white/10 pt-4">
+              <label className="block text-xs font-medium text-zinc-300">
+                Ukuran & Rasio Foto
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    { id: '16:9', label: '16:9 Landscape (Default)' },
+                    { id: '4:3', label: '4:3 Standar Kamera' },
+                    { id: '1:1', label: '1:1 Persegi' },
+                    { id: 'auto', label: 'Sesuai Penuh Layar' },
+                  ] as Array<{ id: AspectRatio; label: string }>
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateCameraSettings({ aspectRatio: item.id })
+                    }
+                    className={`min-h-[40px] rounded-xl border px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                      cameraSettings.aspectRatio === item.id
+                        ? 'border-amber-500 bg-amber-500/15 text-amber-200'
+                        : 'border-white/10 bg-[#0B0C0E] text-zinc-300 hover:border-white/25'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Timer Rana */}
+            <div className="space-y-2 border-t border-white/10 pt-4">
+              <label className="block text-xs font-medium text-zinc-300">
+                Timer Pemotretan
+              </label>
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#0B0C0E] p-1">
+                {([0, 3, 5] as Array<0 | 3 | 5>).map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() =>
+                      onUpdateCameraSettings({ timerSeconds: sec })
+                    }
+                    className={`min-h-[36px] rounded-lg px-2 py-1 text-xs font-medium transition-colors ${
+                      cameraSettings.timerSeconds === sec
+                        ? 'bg-[#1E2127] text-white'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {sec === 0 ? 'Mati' : `${sec} Detik`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Toggles: Grid & Mirror Front */}
+            <div className="space-y-2 border-t border-white/10 pt-4">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#0B0C0E] px-3 py-2.5">
+                <span className="text-xs font-medium text-zinc-200">
+                  Garis Bantu Grid 3×3
+                </span>
+                <input
+                  type="checkbox"
+                  checked={cameraSettings.showGrid}
+                  onChange={(e) =>
+                    onUpdateCameraSettings({ showGrid: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-amber-500"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#0B0C0E] px-3 py-2.5">
+                <span className="text-xs font-medium text-zinc-200">
+                  Cermin Kamera Depan
+                </span>
+                <input
+                  type="checkbox"
+                  checked={cameraSettings.mirrorFront}
+                  onChange={(e) =>
+                    onUpdateCameraSettings({ mirrorFront: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-amber-500"
+                />
+              </label>
+            </div>
+
+            {onResetDefaults && (
+              <div className="border-t border-white/10 pt-4">
+                <button
+                  type="button"
+                  onClick={onResetDefaults}
+                  className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#0B0C0E] px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-amber-500/40 hover:text-amber-300"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset ke Setingan Default Landscape</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

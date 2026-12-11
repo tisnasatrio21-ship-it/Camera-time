@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, Download, X } from 'lucide-react';
 import { CameraViewfinder } from './components/CameraViewfinder';
-import { ControlPanel } from './components/ControlPanel';
+import { ControlPanel, InspectorTab } from './components/ControlPanel';
 import { GalleryView } from './components/GalleryView';
 import { PhotoEditorModal } from './components/PhotoEditorModal';
 import {
@@ -36,6 +36,7 @@ export default function App() {
 
   const [activeView, setActiveView] = useState<AppView>('camera');
   const [isSettingsDrawerOpen, setIsSettingsDrawerOpen] = useState<boolean>(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<InspectorTab>('gps');
 
   const [gpsMode, setGpsMode] = useState<GpsMode>(initialPrefs.current.gpsMode);
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>(
@@ -362,7 +363,17 @@ export default function App() {
               setIsSettingsDrawerOpen(false);
               setActiveView('gallery');
             }}
-            onOpenSettings={() => setIsSettingsDrawerOpen(true)}
+            onOpenSettings={(tab) => {
+              setSettingsInitialTab(tab ?? 'gps');
+              setIsSettingsDrawerOpen(true);
+            }}
+            onUpdateActivityNote={(activityNote) =>
+              setWatermarkConfig((prev) => ({
+                ...prev,
+                activityNote,
+                showActivityNote: true,
+              }))
+            }
             onUploadFile={handleUploadImageFile}
           />
 
@@ -378,10 +389,10 @@ export default function App() {
                 <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
                   <div>
                     <h2 className="font-display text-sm font-semibold text-white">
-                      Pengaturan GPS, Tanggal & Watermark
+                      Pengaturan Kamera, GPS & Watermark
                     </h2>
                     <p className="text-[11px] text-zinc-400">
-                      Perubahan langsung tampil di pratinjau kamera
+                      Ukuran default Landscape · Perubahan langsung aktif
                     </p>
                   </div>
                   <button
@@ -404,7 +415,9 @@ export default function App() {
                     coordFormat={cameraSettings.coordFormat}
                     dateTimeConfig={dateTimeConfig}
                     watermarkConfig={watermarkConfig}
+                    cameraSettings={cameraSettings}
                     liveNow={liveNow}
+                    initialTab={settingsInitialTab}
                     onChangeGpsMode={setGpsMode}
                     onRefreshGps={requestCurrentGps}
                     onUpdateGpsData={(patch) =>
@@ -426,6 +439,10 @@ export default function App() {
                     onUpdateWatermarkConfig={(patch) =>
                       setWatermarkConfig((prev) => ({ ...prev, ...patch }))
                     }
+                    onUpdateCameraSettings={(patch) =>
+                      setCameraSettings((prev) => ({ ...prev, ...patch }))
+                    }
+                    onResetDefaults={handleResetDefaults}
                   />
                 </div>
               </div>

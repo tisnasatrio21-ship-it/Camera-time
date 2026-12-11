@@ -240,6 +240,27 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
               </div>
             </div>
 
+            {/* Keterangan Kegiatan */}
+            <div>
+              <label className="mb-1 block text-xs text-zinc-400">
+                Keterangan Kegiatan
+              </label>
+              <textarea
+                rows={2}
+                maxLength={140}
+                value={watermarkConfig.activityNote ?? ''}
+                onChange={(e) =>
+                  setWatermarkConfig((prev) => ({
+                    ...prev,
+                    activityNote: e.target.value,
+                    showActivityNote: true,
+                  }))
+                }
+                placeholder="Contoh: Survei lapangan / Pemeriksaan proyek"
+                className="w-full resize-none rounded-xl border border-white/10 bg-[#0B0C0E] px-3 py-2 text-xs leading-relaxed text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
+              />
+            </div>
+
             {/* Location Name & Address */}
             <div>
               <label className="mb-1 block text-xs text-zinc-400">

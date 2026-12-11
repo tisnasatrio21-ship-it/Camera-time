@@ -65,10 +65,13 @@ export function getDefaultPreferences(): PersistedPreferences {
       showDateTime: true,
       showAltitude: true,
       showCompassBadge: true,
+      showActivityNote: true,
+      activityNote: '',
       customNote: '',
     },
     cameraSettings: {
-      aspectRatio: '4:3',
+      aspectRatio: '16:9',
+      orientation: 'landscape',
       showGrid: true,
       timerSeconds: 0,
       mirrorFront: true,
@@ -83,6 +86,8 @@ export function loadPreferences(): PersistedPreferences {
     const raw = window.localStorage.getItem(SETTINGS_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<PersistedPreferences>;
+    const savedCam = parsed.cameraSettings;
+    const hasExplicitOrientation = savedCam?.orientation !== undefined;
     return {
       gpsMode: parsed.gpsMode ?? defaults.gpsMode,
       manualGps: { ...defaults.manualGps, ...(parsed.manualGps ?? {}) },
@@ -91,8 +96,20 @@ export function loadPreferences(): PersistedPreferences {
         ...(parsed.dateTimeConfig ?? {}),
         showDayName: parsed.dateTimeConfig?.showDayName ?? true,
       },
-      watermarkConfig: { ...defaults.watermarkConfig, ...(parsed.watermarkConfig ?? {}) },
-      cameraSettings: { ...defaults.cameraSettings, ...(parsed.cameraSettings ?? {}) },
+      watermarkConfig: {
+        ...defaults.watermarkConfig,
+        ...(parsed.watermarkConfig ?? {}),
+        showActivityNote: parsed.watermarkConfig?.showActivityNote ?? true,
+        activityNote: parsed.watermarkConfig?.activityNote ?? '',
+      },
+      cameraSettings: hasExplicitOrientation
+        ? { ...defaults.cameraSettings, ...(savedCam ?? {}) }
+        : {
+            ...defaults.cameraSettings,
+            ...(savedCam ?? {}),
+            aspectRatio: defaults.cameraSettings.aspectRatio,
+            orientation: defaults.cameraSettings.orientation,
+          },
     };
   } catch {
     return defaults;
