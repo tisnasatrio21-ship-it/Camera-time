@@ -19,6 +19,7 @@ import {
   GpsMode,
   GpsStatus,
   PhotoOrientation,
+  StaticMapType,
   TimezoneLabel,
   WatermarkConfig,
   WatermarkPosition,
@@ -33,6 +34,7 @@ import {
   getLocalTimeInputValue,
   LOCATION_PRESETS,
 } from '../utils/formatters';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type InspectorTab = 'gps' | 'datetime' | 'watermark' | 'general';
 
@@ -742,7 +744,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 <div className="grid grid-cols-3 gap-1.5">
                   {(
                     [
-                      { id: 'card', label: 'Kartu' },
+                      { id: 'card', label: 'GPS Map' },
                       { id: 'strip', label: 'Pita Bawah' },
                       { id: 'minimal', label: 'Minimalis' },
                     ] as Array<{ id: WatermarkStyle; label: string }>
@@ -850,7 +852,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     { key: 'showAddress', label: 'Alamat Lokasi Otomatis' },
                     { key: 'showDateTime', label: 'Tanggal & Waktu' },
                     { key: 'showAltitude', label: 'Ketinggian (MDPL)' },
-                    { key: 'showCompassBadge', label: 'Ikon Peta & Kompas Mini' },
+                    { key: 'showCompassBadge', label: 'Peta Lokasi Mini' },
+                    { key: 'showLogo', label: 'Logo di Watermark' },
                   ] as Array<{
                     key: keyof Pick<
                       WatermarkConfig,
@@ -860,6 +863,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                       | 'showDateTime'
                       | 'showAltitude'
                       | 'showCompassBadge'
+                      | 'showLogo'
                     >;
                     label: string;
                   }>
@@ -872,8 +876,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     <input
                       type="checkbox"
                       checked={
-                        field.key === 'showActivityNote'
-                          ? watermarkConfig.showActivityNote !== false
+                        field.key === 'showActivityNote' || field.key === 'showLogo'
+                          ? watermarkConfig[field.key] !== false
                           : Boolean(watermarkConfig[field.key])
                       }
                       onChange={(e) =>
@@ -884,6 +888,59 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   </label>
                 ))}
               </div>
+
+              {watermarkConfig.showCompassBadge && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-zinc-300">
+                    Jenis Peta Google
+                  </label>
+                  <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#0B0C0E] p-1">
+                    {(
+                      [
+                        { id: 'roadmap', label: 'Jalan' },
+                        { id: 'satellite', label: 'Satelit' },
+                        { id: 'hybrid', label: 'Hybrid' },
+                        { id: 'terrain', label: 'Medan' },
+                      ] as Array<{ id: StaticMapType; label: string }>
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => onUpdateWatermarkConfig({ mapType: m.id })}
+                        className={`min-h-[34px] rounded-lg px-1.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                          (watermarkConfig.mapType ?? 'roadmap') === m.id
+                            ? 'bg-[#1E2127] text-amber-300'
+                            : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {watermarkConfig.showLogo !== false && (
+                <div>
+                  <label
+                    htmlFor="logo-caption"
+                    className="mb-1.5 block text-xs font-medium text-zinc-300"
+                  >
+                    Teks di Bawah Logo
+                  </label>
+                  <input
+                    id="logo-caption"
+                    type="text"
+                    maxLength={24}
+                    value={watermarkConfig.logoText ?? 'PT Alas'}
+                    onChange={(e) =>
+                      onUpdateWatermarkConfig({ logoText: e.target.value })
+                    }
+                    placeholder="PT Alas"
+                    className="w-full rounded-xl border border-white/10 bg-[#0B0C0E] px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+              )}
 
               {/* Scale & Opacity */}
               <div className="space-y-3 border-t border-white/10 pt-4">
@@ -1071,6 +1128,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 />
               </label>
             </div>
+
+            <PWAInstallButton variant="card" />
 
             {onResetDefaults && (
               <div className="border-t border-white/10 pt-4">

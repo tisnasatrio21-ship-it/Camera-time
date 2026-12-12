@@ -3,7 +3,9 @@ import { Camera, Download, X } from 'lucide-react';
 import { CameraViewfinder } from './components/CameraViewfinder';
 import { ControlPanel, InspectorTab } from './components/ControlPanel';
 import { GalleryView } from './components/GalleryView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { PhotoEditorModal } from './components/PhotoEditorModal';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import {
   CameraSettings,
   CapturedPhoto,
@@ -60,9 +62,16 @@ export default function App() {
   const [photos, setPhotos] = useState<CapturedPhoto[]>([]);
   const [selectedPhoto, setSelectedPhoto] = useState<CapturedPhoto | null>(null);
   const [copiedPhotoId, setCopiedPhotoId] = useState<string | null>(null);
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState<boolean>(false);
 
   const lastGeocodedRef = useRef<{ lat: number; lng: number } | null>(null);
   const topUploadInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
 
   // Live 1-second clock tick for viewfinder & realtime date display
   useEffect(() => {
@@ -335,6 +344,31 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-[#F4F4F5]">
+      <OfflineIndicator />
+      {gmpQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm flex items-center justify-center gap-3">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+          <button
+            type="button"
+            onClick={() => setGmpQuotaExceeded(false)}
+            aria-label="Tutup pemberitahuan kuota"
+            className="shrink-0 rounded p-0.5 text-amber-900 hover:bg-amber-200/60"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
       {activeView === 'camera' ? (
         <>
           <CameraViewfinder
@@ -498,8 +532,9 @@ export default function App() {
                 </button>
               </nav>
 
-              {/* Zone 3: Single Primary Action */}
-              <div className="shrink-0">
+              {/* Zone 3: Install & Primary Action */}
+              <div className="flex shrink-0 items-center gap-2">
+                <PWAInstallButton variant="header" />
                 {latestPhoto ? (
                   <button
                     type="button"

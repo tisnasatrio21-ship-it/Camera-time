@@ -169,6 +169,17 @@ export function formatCoordinates(
   return `${Math.abs(lat).toFixed(6)}° ${latDir}, ${Math.abs(lng).toFixed(6)}° ${lngDir}`;
 }
 
+export function formatGpsMapLatLong(
+  lat: number,
+  lng: number,
+  format: CoordFormat
+): string {
+  if (format === 'dms') {
+    return `Lat ${toDms(lat, 'N', 'S')}  Long ${toDms(lng, 'E', 'W')}`;
+  }
+  return `Lat ${lat.toFixed(6)}°  Long ${lng.toFixed(6)}°`;
+}
+
 export function formatCompassHeading(heading: number | null): string {
   if (heading === null || Number.isNaN(heading)) return 'N';
   const dirs = ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'];

@@ -51,6 +51,8 @@ export type WatermarkPosition =
 
 export type WatermarkScale = 'small' | 'medium' | 'large';
 
+export type StaticMapType = 'roadmap' | 'satellite' | 'hybrid' | 'terrain';
+
 export interface WatermarkConfig {
   enabled: boolean;
   style: WatermarkStyle;
@@ -62,6 +64,9 @@ export interface WatermarkConfig {
   showDateTime: boolean;
   showAltitude: boolean;
   showCompassBadge: boolean;
+  mapType?: StaticMapType;
+  showLogo?: boolean;
+  logoText?: string;
   showActivityNote?: boolean;
   activityNote?: string;
   customNote: string;

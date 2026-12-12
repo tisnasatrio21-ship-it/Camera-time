@@ -28,7 +28,11 @@ import {
   getCameraRatioBadgeLabel,
   resolveTargetAspectRatio,
 } from '../utils/formatters';
-import { renderPhotoToDataUrl } from '../utils/watermarkRenderer';
+import {
+  ensureWatermarkLogoLoaded,
+  renderPhotoToDataUrl,
+} from '../utils/watermarkRenderer';
+import { PWAInstallButton } from './PWAInstallButton';
 import { WatermarkOverlay } from './WatermarkOverlay';
 
 const DEMO_SCENERY_URL = '/src/assets/images/camera_demo_scenery_1796881916444.jpg';
@@ -102,6 +106,7 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
       });
     };
     updateSize();
+    void ensureWatermarkLogoLoaded();
     window.addEventListener('resize', updateSize);
     window.addEventListener('orientationchange', updateSize);
     return () => {
@@ -663,6 +668,8 @@ export const CameraViewfinder: React.FC<CameraViewfinderProps> = ({
           >
             <Upload className="h-3.5 w-3.5" />
           </button>
+
+          <PWAInstallButton variant="topbar" />
 
           {/* Quick Output Size / Orientation Selector (opens Umum settings tab) */}
           <button

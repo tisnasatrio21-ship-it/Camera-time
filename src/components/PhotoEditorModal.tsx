@@ -11,6 +11,7 @@ import {
   CapturedPhoto,
   DateTimeConfig,
   GpsData,
+  StaticMapType,
   WatermarkConfig,
   WatermarkPosition,
   WatermarkStyle,
@@ -327,7 +328,7 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
-                        { id: 'card', label: 'Kartu' },
+                        { id: 'card', label: 'GPS Map' },
                         { id: 'strip', label: 'Pita' },
                         { id: 'minimal', label: 'Minimalis' },
                       ] as Array<{ id: WatermarkStyle; label: string }>
@@ -349,6 +350,42 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {watermarkConfig.showCompassBadge && (
+                  <div className="space-y-1.5">
+                    <label className="block text-xs text-zinc-400">
+                      Jenis Peta Google
+                    </label>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {(
+                        [
+                          { id: 'roadmap', label: 'Jalan' },
+                          { id: 'satellite', label: 'Satelit' },
+                          { id: 'hybrid', label: 'Hybrid' },
+                          { id: 'terrain', label: 'Medan' },
+                        ] as Array<{ id: StaticMapType; label: string }>
+                      ).map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() =>
+                            setWatermarkConfig((prev) => ({
+                              ...prev,
+                              mapType: m.id,
+                            }))
+                          }
+                          className={`min-h-[34px] rounded-lg border px-1.5 py-1 text-[11px] font-medium transition-colors ${
+                            (watermarkConfig.mapType ?? 'roadmap') === m.id
+                              ? 'border-amber-500 bg-amber-500/15 text-amber-200'
+                              : 'border-white/10 bg-[#0B0C0E] text-zinc-300'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   <label className="block text-xs text-zinc-400">Posisi</label>
